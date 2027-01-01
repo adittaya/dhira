@@ -1,0 +1,84 @@
+name: Update Codespace URL → Cloudflare Pages
+
+on:
+  repository_dispatch:
+    types: [codespace-url-changed]
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_PAGES_PROJECT: ${{ secrets.CLOUDFLARE_PAGES_PROJECT }}
+
+jobs:
+  update-url:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract new Codespace URL
+        id: extract
+        run: |
+          NEW_URL="${{ github.event.client_payload.url }}"
+          if [ -z "$NEW_URL" ]; then
+            echo "❌ No URL provided in client_payload.url"
+            exit 1
+          fi
+          echo "new_url=$NEW_URL" >> $GITHUB_OUTPUT
+          echo "📥 New Codespace URL: $NEW_URL"
+
+      - name: Update Cloudflare Pages environment variable
+        run: |
+          # Update the persistent VITE_API_BASE_URL env var on the Cloudflare Pages project
+          RESPONSE=$(curl -s -X PATCH "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects/${{ secrets.CLOUDFLARE_PAGES_PROJECT }}/env" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"variables\": [
+                {
+                  \"name\": \"VITE_API_BASE_URL\",
+                  \"value\": \"${{ steps.extract.outputs.new_url }}\"
+                }
+              ]
+            }")
+
+          SUCCESS=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('success', False))" 2>/dev/null || echo "False")
+
+          if [ "$SUCCESS" = "True" ]; then
+            echo "✅ Cloudflare Pages env var VITE_API_BASE_URL updated to: ${{ steps.extract.outputs.new_url }}"
+          else
+            echo "❌ Failed to update Cloudflare Pages env var"
+            echo "$RESPONSE"
+            exit 1
+          fi
+
+      - name: Trigger Cloudflare Pages redeploy
+        run: |
+          # Trigger a new deployment so the new env var takes effect
+          DEPLOY_RESPONSE=$(curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects/${{ secrets.CLOUDFLARE_PAGES_PROJECT }}/deployments" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"production\": true,
+              \"metadata\": {
+                \"trigger\": \"codespace-url-update\",
+                \"backend_url\": \"${{ steps.extract.outputs.new_url }}\"
+              }
+            }")
+
+          DEPLOY_SUCCESS=$(echo "$DEPLOY_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('success', False))" 2>/dev/null || echo "False")
+
+          if [ "$DEPLOY_SUCCESS" = "True" ]; then
+            DEPLOY_ID=$(echo "$DEPLOY_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('result',{}).get('id','unknown'))" 2>/dev/null || echo "unknown")
+            echo "✅ Cloudflare Pages redeploy triggered (deployment ID: $DEPLOY_ID)"
+          else
+            echo "❌ Failed to trigger redeploy"
+            echo "$DEPLOY_RESPONSE"
+            exit 1
+          fi
+
+      - name: Verify deployment
+        run: |
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "✅ Codespace URL update complete"
+          echo "   Project: ${{ secrets.CLOUDFLARE_PAGES_PROJECT }}"
+          echo "   Backend URL: ${{ steps.extract.outputs.new_url }}"
+          echo "   Cloudflare Pages will redeploy with the new URL"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

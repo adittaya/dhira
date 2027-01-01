@@ -3,7 +3,7 @@
  * Connects to the Dhira backend HTTP API.
  */
 
-const API_BASE = '/api';
+const API_BASE = (typeof window !== 'undefined' && window.__DHIRA_API_BASE__) || '/api';
 
 const app = {
   currentPage: 'dashboard',

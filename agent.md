@@ -740,10 +740,33 @@ Codespace Backend
 2. **Manual Deploy latest commit on Render** (`https://dhira-cr7u.onrender.com`)
 3. **Verify** `https://dhira-cr7u.onrender.com/health`
 4. **Get Codespace URLs** from GitHub Codespaces dashboard/API
-5. **Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars** (optional — Cloudflare can query Render's `GET /worker/select` instead)
-6. **Configure Cloudflare auth proxy for Google OAuth** (deferred — login implemented later)
-7. **Test health endpoint and worker registration end-to-end**
-8. **Document remaining manual configuration requirements**
+5. **Set Cloudflare Pages secrets in `adittaya/dhira` repo** (Settings → Secrets and variables → Actions):
+   - `CLOUDFLARE_API_TOKEN` — Cloudflare API token with Pages:Edit permission
+   - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
+   - `CLOUDFLARE_PAGES_PROJECT` — Cloudflare Pages project name
+6. **Set `VITE_API_BASE_URL` in Cloudflare Pages environment variables** → initial value = first Codespace URL
+7. **When a Codespace URL changes**: Codespace or Render calls `scripts/sync-codespace-url.sh <new-url>` → triggers GitHub Action → updates Cloudflare Pages env var → redeploys automatically
+8. **Configure Cloudflare auth proxy for Google OAuth** (deferred — login implemented later)
+9. **Test health endpoint and worker registration end-to-end**
+10. **Document remaining manual configuration requirements**
+
+### Codespace URL Sync Architecture (one-time setup, works forever)
+
+```
+Codespace URL changes
+        │
+        │ scripts/sync-codespace-url.sh (POST repository_dispatch)
+        ▼
+GitHub Action: .github/workflows/codespace-url-update.yml (in adittaya/dhira)
+        │
+        │ PATCH Cloudflare Pages API → update VITE_API_BASE_URL env var
+        │ POST Cloudflare Pages API → trigger redeploy
+        ▼
+Cloudflare Pages → functions/_middleware.ts injects window.__DHIRA_API_BASE__
+        │
+        ▼
+Frontend app.js reads window.__DHIRA_API_BASE__ → calls Codespace backend
+```
 
 ### Deferred (login/Google OAuth)
 - User decision: implement login page at end of project

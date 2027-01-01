@@ -512,6 +512,36 @@ CREATE TABLE IF NOT EXISTS repo_versions (
 - `github_accounts` — GitHub account tokens
 - `repo_versions` — commit SHA tracking
 
+### Tigris Storage Bucket — Created
+
+**Bucket created:** `dhira-bucket`
+
+**Method:** Tigris CLI configured with credentials from `TIGRIS_STORAGE.env`, then `tigris buckets create dhira-bucket`
+
+**Variable names from `TIGRIS_STORAGE.env` (values never printed):**
+| Variable Name |
+|---------------|
+| `AWS_ACCESS_KEY_ID` |
+| `AWS_SECRET_ACCESS_KEY` |
+| `AWS_ENDPOINT_URL_S3` |
+| `AWS_ENDPOINT_URL_IAM` |
+| `AWS_REGION` |
+
+**Steps taken:**
+1. Loaded credentials from `TIGRIS_STORAGE.env` (values never printed)
+2. Ran `tigris configure --access-key  --access-secret ` to save credentials
+3. Ran `tigris login credentials --access-key  --access-secret` to authenticate
+4. Ran `tigris buckets list` — confirmed no existing buckets
+5. Ran `tigris buckets create dhira-bucket` — bucket created successfully
+6. Verified with `tigris buckets list` — `dhira-bucket` listed with creation date
+
+**Bucket details:**
+| Property | Value |
+|----------|-------|
+| Bucket name | `dhira-bucket` |
+| Created | Jan 1, 2027 |
+| Status | Active |
+
 ## Next Immediate Steps
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
 2. Supabase tables created ✅

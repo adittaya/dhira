@@ -103,6 +103,40 @@ REGISTRATION_URL      (Render health/registration endpoint)
 GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 ```
 
+## Real Environment Variable Handling (secure)
+
+### Real env files in workspace root (gitignored, never committed)
+The following real env files exist in the workspace root and contain actual tokens/secrets.
+They are **never read for their values** and **never committed**:
+
+- `SUPABASE.env` — DATABASE_PASSWORD, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_ACCESS_TOKEN
+- `SUPABASE_CLI_ACCESS_TOKEN.env` — SUPABASE_ACCESS_TOKEN
+- `TIGRIS_STORAGE.env` — TIGRIS_STORAGE_ACCESS_KEY_ID, TIGRIS_STORAGE_SECRET_ACCESS_KEY, TIGRIS_STORAGE_ENDPOINT
+- `render_access_token.env` — RENDER_ACCESS_TOKEN
+
+All are covered by `*.env` in `.gitignore`.
+
+### .env file (created locally, gitignored, permissions 600)
+A `.env` file was created in the workspace root with real values filled in from the root env files.
+It was created using a Python script that:
+1. Reads real env files into memory (values never printed)
+2. Maps real variable names to `.env.example` placeholder names
+3. Writes `.env` with real values (file permissions set to `600` — owner read/write only)
+4. Does NOT print any token values to stdout/stderr
+
+`.env` is gitignored and will never be committed.
+
+Variable name mapping used:
+| Real env var | .env.example placeholder |
+|-------------|-------------------------|
+| NEXT_PUBLIC_SUPABASE_URL | SUPABASE_URL |
+| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | SUPABASE_ANON_KEY |
+| SUPABASE_ACCESS_TOKEN | SUPABASE_SERVICE_ROLE_KEY |
+| TIGRIS_STORAGE_ACCESS_KEY_ID | TIGRIS_ACCESS_KEY_ID |
+| TIGRIS_STORAGE_SECRET_ACCESS_KEY | TIGRIS_SECRET_ACCESS_KEY |
+| TIGRIS_STORAGE_ENDPOINT | TIGRIS_ENDPOINT |
+| RENDER_ACCESS_TOKEN | GITHUB_ADMIN_TOKEN |
+
 ## How to Continue From Here
 
 - `git status` — check working tree

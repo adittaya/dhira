@@ -74,8 +74,6 @@ def _credential_state(row: Any, settings: Settings) -> tuple[bool, str]:
     stored = bool(_row_dict(row).get("encrypted_api_key"))
     if stored:
         return True, "stored"
-    if provider == "nvidia" and settings.secret("NVIDIA_API_KEY"):
-        return True, "environment"
     if provider in LOCAL_PROVIDERS and _row_dict(row).get("base_url"):
         return True, "not_required"
     return False, "none"
@@ -131,7 +129,6 @@ def seed_model_providers(db: Session, settings: Settings) -> None:
     startup and on admin model views, and the old loop issued ~80 sequential
     round-trips (far too slow on hosted Postgres).
     """
-    has_nvidia_key = bool(settings.secret("NVIDIA_API_KEY"))
     providers = {
         row.provider: row for row in db.scalars(select(ModelProvider)).all()
     }
@@ -144,7 +141,7 @@ def seed_model_providers(db: Session, settings: Settings) -> None:
             provider=preset.provider, display_name=preset.display_name,
             description=preset.description, protocol=preset.protocol,
             base_url=preset.base_url, config=_clean_config(None, preset),
-            enabled=preset.provider == "nvidia" and has_nvidia_key,
+            enabled=False,
             builtin=True,
         )
         db.add(row)
@@ -163,10 +160,7 @@ def seed_model_providers(db: Session, settings: Settings) -> None:
         for model_id in preset.models:
             if (preset.provider, model_id) in existing_models:
                 continue
-            is_default = (
-                preset.provider == "nvidia" and has_nvidia_key
-                and model_id == settings.nvidia_model
-            )
+            is_default = False
             db.add(ModelEntry(
                 id=new_id(), provider=preset.provider, model_id=model_id,
                 display_name=model_id, source="preset", is_default=is_default,

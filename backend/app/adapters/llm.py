@@ -104,9 +104,8 @@ def provider_headers(row: Any, settings: Settings, protocol: str | None = None) 
     protocol = protocol or str(_value(row, "protocol", "openai"))
     key = decrypt_secret(str(_value(row, "encrypted_api_key", "") or ""))
     provider = str(_value(row, "provider", ""))
-    if not key and provider == "nvidia":
-        # Existing deployments keep NVIDIA_API_KEY as a write-only env fallback.
-        key = settings.secret("NVIDIA_API_KEY") or ""
+    # LLM provider keys are managed exclusively via Admin → Models (Supabase DB).
+    # No env-var fallback: an unset key means the admin has not configured it yet.
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
     if provider == "azure_openai":

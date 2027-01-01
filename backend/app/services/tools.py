@@ -5,11 +5,14 @@ import asyncio
 import json
 import logging
 import re
+import subprocess
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import uuid4
+from pathlib import Path
 
 import httpx
 
@@ -44,6 +47,8 @@ from .tool_catalog import category_for_provider
 
 log = logging.getLogger(__name__)
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 BUILTIN_TOOL_REFS = (
     "builtin:current_time",
     "builtin:list_agents",
@@ -60,6 +65,8 @@ BUILTIN_TOOL_REFS = (
     "builtin:update_ui",
     "builtin:respond_blocks",
     "builtin:parallel_execute",
+    "builtin:execute_command",
+    "builtin:render_motion_video",
 )
 
 
@@ -204,6 +211,265 @@ def _builtin_tools(
     def now(_: dict) -> dict:
         return {"utc": datetime.now(UTC).isoformat()}
 
+    def execute_command(args: dict) -> dict:
+        """Execute a shell command locally and return stdout/stderr.
+
+        Use this for any command-line work: run ffmpeg, python, git, file
+        operations, build artifacts, inspect the workspace, etc. Commands run
+        in the workspace directory with a 120 second timeout. Never run
+        destructive commands (rm -rf /, mkfs, etc.) or exfiltrate secrets.
+        """
+        cmd = str(args.get("command") or "").strip()
+        if not cmd:
+            return {"isError": True, "error": "command is required"}
+
+        # Safety: block clearly destructive / secret-exfiltrating commands
+        blocked = ["rm -rf", "mkfs", "dd if=", "> /etc/", "> ~/.ssh",
+                   "curl.*|bash", "wget.*|bash", "chmod 777 /"]
+        low = cmd.lower()
+        for b in blocked:
+            if b.lower() in low:
+                return {"isError": True, "error": "blocked_command",
+                        "message": f"Command blocked for safety: contains '{b}'"}
+
+        try:
+            proc = subprocess.run(
+                cmd, shell=True, capture_output=True, text=True,
+                timeout=120, cwd=REPO_ROOT,
+            )
+        except subprocess.TimeoutExpired:
+            return {"isError": True, "error": "timeout",
+                    "message": "Command exceeded 120 second timeout"}
+        except Exception as exc:
+            return {"isError": True, "error": "command_failed",
+                    "message": str(exc)[:500]}
+
+        out = proc.stdout or ""
+        err = proc.stderr or ""
+        combined = out
+        if err:
+            combined += f"\n--- STDERR ---\n{err}"
+
+        if len(combined) > 20000:
+            combined = combined[:20000] + "\n... (output truncated) ..."
+
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": out,
+            "stderr": err,
+            "message": combined if combined else "(no output)",
+        }
+
+    def render_motion_video(args: dict) -> dict:
+        """Generate a short motion-graphics video (animated GIF/MP4) from a text prompt.
+
+        Stores the result in object storage (Tigris) and returns a signed download URL
+        plus a preview payload the frontend can render. Uses ffmpeg when available on
+        the host; falls back to a Pillow-generated animated GIF when ffmpeg is absent.
+        """
+        prompt = str(args.get("prompt") or "").strip()
+        if not prompt:
+            return {"isError": True, "error": "prompt is required"}
+
+        try:
+            duration = max(1, min(30, int(args.get("duration_seconds", 5))))
+        except (TypeError, ValueError):
+            duration = 5
+        try:
+            width = max(320, min(1920, int(args.get("resolution_width", 720))))
+        except (TypeError, ValueError):
+            width = 720
+        try:
+            height = max(240, min(1080, int(args.get("resolution_height", 480))))
+        except (TypeError, ValueError):
+            height = 480
+        try:
+            fps = max(1, min(30, int(args.get("fps", 12))))
+        except (TypeError, ValueError):
+            fps = 12
+        style = str(args.get("style") or "modern").strip()
+
+        # Try ffmpeg first (preferred on Render deployments with ffmpeg installed)
+        try:
+            result = _render_with_ffmpeg(prompt, duration, width, height, fps, style)
+            if result.get("ok"):
+                return _finalize_video(result["bytes"], result["mime_type"],
+                                       workspace_id, user_id, chat_id, run_id)
+        except Exception:
+            pass  # fall through to Pillow fallback
+
+        # Pillow fallback: generate an animated GIF
+        try:
+            gif_bytes = _render_pillow_gif(prompt, duration, width, height, fps, style)
+            return _finalize_video(gif_bytes, "image/gif", workspace_id, user_id,
+                                   chat_id, run_id, media_type_override="video")
+        except Exception as exc:
+            log.exception("video rendering failed")
+            return {
+                "isError": True,
+                "error": "video_render_failed",
+                "message": f"Could not render motion graphics video: {exc}",
+                "detail": "Install ffmpeg on the Render service for full video rendering. Without ffmpeg, a Pillow-generated animated GIF is produced instead.",
+            }
+
+    def _render_with_ffmpeg(prompt: str, duration: int, width: int, height: int, fps: int, style: str) -> dict:
+        """Render a motion graphics video using ffmpeg."""
+        filter_complex = (
+            f"color=c=0x1a1a2e:s={width}x{height}:d={duration},"
+            f"format=rgb24[bg];"
+            f"[bg]drawtext=text='{prompt}':fontcolor=white:fontsize={max(20, min(width // 10, 80))}:"
+            f"x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0.5,{duration - 0.5})':"
+            f"fade=t=in:st=0.5:d=0.5:alpha=1,fade=t=out:st={duration - 1}:d=0.5:alpha=1[v];"
+            f"[v]curves=levels=0.1:0.9[out]"
+        )
+        cmd = [
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "out",
+            "-filter_complex", filter_complex,
+            "-map", "[out]",
+            "-r", str(fps),
+            "-t", str(duration),
+            "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            "-f", "mp4",
+            "pipe:1",
+        ]
+        proc = subprocess.run(cmd, capture_output=True, timeout=60)
+        if proc.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {proc.stderr.decode(errors='replace')[:500]}")
+        return {"ok": True, "bytes": proc.stdout, "mime_type": "video/mp4"}
+
+    def _render_pillow_gif(prompt: str, duration: int, width: int, height: int, fps: int, style: str) -> bytes:
+        """Generate an animated GIF using Pillow when ffmpeg is unavailable."""
+        import colorsys
+        frames = []
+        total_frames = max(1, duration * fps)
+
+        font_size = max(16, min(width // 12, 64))
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", font_size)
+        except Exception:
+            try:
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+            except Exception:
+                font = ImageFont.load_default()
+
+        for i in range(total_frames):
+            t = i / max(1, total_frames - 1)
+            hue = (t * 0.3) % 1.0
+            r, g, b = colorsys.hsv_to_rgb(hue, 0.4, 0.2)
+            img = Image.new("RGB", (width, height), (int(r * 255), int(g * 255), int(b * 255)))
+            draw = ImageDraw.Draw(img)
+
+            cx = int(width * (0.2 + 0.6 * t))
+            cy = int(height * (0.3 + 0.4 * (1 - abs(2 * t - 1))))
+            radius = int(min(width, height) * 0.08)
+            draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=(100, 200, 255))
+
+            alpha = min(1.0, (t - 0.1) / 0.4) if t > 0.1 else 0.0
+            alpha = min(alpha, 1.0 - max(0, (t - 0.8) / 0.2))
+            text_color = (int(255 * alpha), int(220 * alpha), int(180 * alpha))
+            if alpha > 0:
+                words = prompt.split()
+                lines = []
+                current = ""
+                for word in words:
+                    test = f"{current} {word}".strip()
+                    bbox = draw.textbbox((0, 0), test, font=font)
+                    if bbox[2] - bbox[0] < width - 60:
+                        current = test
+                    else:
+                        if current:
+                            lines.append(current)
+                        current = word
+                if current:
+                    lines.append(current)
+
+                line_height = font_size + 8
+                total_h = len(lines) * line_height
+                start_y = (height - total_h) // 2
+                for j, line in enumerate(lines):
+                    draw.text((width // 2, start_y + j * line_height), line,
+                              fill=text_color, font=font, anchor="mm")
+
+            if style == "neon":
+                draw.rectangle([0, 0, width, 4], fill=(0, 255, 255))
+                draw.rectangle([0, height - 4, width, height], fill=(255, 0, 255))
+            elif style == "cinematic":
+                bar_h = height // 10
+                draw.rectangle([0, 0, width, bar_h], fill=(0, 0, 0))
+                draw.rectangle([0, height - bar_h, width, height], fill=(0, 0, 0))
+
+            frames.append(img)
+
+        buf = io.BytesIO()
+        if frames:
+            frames[0].save(buf, format="GIF", save_all=True,
+                           append_images=frames[1:], duration=int(1000 / fps),
+                           loop=0, optimize=False)
+        return buf.getvalue()
+
+    def _finalize_video(
+        video_bytes: bytes,
+        mime_type: str,
+        workspace_id_param: str,
+        user_id_param: str,
+        chat_id_param: str | None,
+        run_id_param: str | None,
+        media_type_override: str | None = None,
+    ) -> dict:
+        """Store video bytes in object storage and return a preview payload."""
+        if len(video_bytes) > settings.max_upload_bytes:
+            return {
+                "isError": True,
+                "error": "video_too_large",
+                "message": f"Video exceeds {settings.max_upload_bytes // (1024 * 1024)} MB limit.",
+            }
+
+        file_name = f"motion_video_{uuid4().hex[:8]}.{'mp4' if mime_type == 'video/mp4' else 'gif'}"
+        key = f"{workspace_id_param}/outputs/{date.today().isoformat()}/{uuid4().hex}-{file_name}"
+        storage_key = get_storage().put(settings.upload_bucket, key, video_bytes, mime_type)
+
+        with _worker_db() as s:
+            row = UploadedFile(
+                id=new_id(),
+                workspace_id=workspace_id_param,
+                owner_id=user_id_param,
+                storage_key=storage_key,
+                file_name=file_name,
+                mime_type=mime_type,
+                size=len(video_bytes),
+            )
+            s.add(row)
+            audit(
+                s,
+                action="upload.video_rendered",
+                actor_id=user_id_param,
+                workspace_id=workspace_id_param,
+                resource_type="uploaded_file",
+                resource_id=row.id,
+                commit=False,
+            )
+            s.commit()
+
+        download_url = _signed_download(storage_key)
+        return {
+            "ok": True,
+            "file_name": file_name,
+            "mime_type": mime_type,
+            "size": len(video_bytes),
+            "download_url": download_url,
+            "preview": {
+                "component_type": "preview",
+                "data": {
+                    "mediaType": media_type_override or ("video" if mime_type.startswith("video/") else "image"),
+                    "url": download_url,
+                    "title": "Motion Graphics Video",
+                    "caption": f"Rendered: {prompt[:80]}",
+                    "downloadName": file_name,
+                },
+            },
+        }
 
     def list_agents(_: dict) -> dict:
         from ..models import Agent
@@ -1040,6 +1306,40 @@ def _builtin_tools(
                      "required": ["tool_calls"],
                  },
                  False, parallel_execute_handler),
+        ToolSpec("builtin:execute_command", "execute_command",
+                 "Execute a shell command locally in the workspace directory. "
+                 "Use this to run ffmpeg, python, git, file operations, build "
+                 "artifacts, inspect files, or any command-line work. Returns "
+                 "stdout, stderr, and return code. 120 second timeout. "
+                 "Never run destructive commands or exfiltrate secrets.",
+                 {
+                     "type": "object",
+                     "properties": {
+                         "command": {"type": "string",
+                                     "description": "Shell command to execute"},
+                     },
+                     "required": ["command"],
+                 },
+                 False, execute_command),
+        ToolSpec("builtin:render_motion_video", "render_motion_video",
+                 "Generate a short motion-graphics video (MP4 or animated GIF) from a text "
+                 "prompt. Returns a signed download URL and a preview component the frontend "
+                 "can render. Use this when the user asks for a video, animation, motion "
+                 "graphics, or visual deliverable. Stores the video in connected object "
+                 "storage (Tigris) and never writes final files to local disk.",
+                 {
+                     "type": "object",
+                     "properties": {
+                         "prompt": {"type": "string", "description": "Description of the video to create (subject, style, mood)"},
+                         "duration_seconds": {"type": "integer", "minimum": 1, "maximum": 30, "default": 5, "description": "Video length in seconds"},
+                         "resolution_width": {"type": "integer", "minimum": 320, "maximum": 1920, "default": 720, "description": "Output width in pixels"},
+                         "resolution_height": {"type": "integer", "minimum": 240, "maximum": 1080, "default": 480, "description": "Output height in pixels"},
+                         "fps": {"type": "integer", "minimum": 1, "maximum": 30, "default": 12, "description": "Frames per second"},
+                         "style": {"type": "string", "enum": ["modern", "neon", "cinematic"], "default": "modern", "description": "Visual style"},
+                     },
+                     "required": ["prompt"],
+                 },
+                 False, render_motion_video),
     ]
     return specs
 

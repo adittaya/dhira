@@ -311,20 +311,27 @@ async function buildContext(): Promise<Context> {
   await tigrisStorage[ServiceInit]()
 
   // Register worker with the registry (self-registration)
-  const registration = {
-    workerId: workerId(workerIdValue),
-    githubAccountId: githubAccountId(
-      isRender ? 'render-admin' : `codespace-${codespaceAccounts[0]?.accountId ?? 'unknown'}`,
-    ),
-    codespaceId: isRender ? null : process.env.CODESPACE_NAME ?? null,
-    environmentType,
-    currentUrl: workerUrl(currentUrl),
-    runningCommitSha: commitSha(runningCommitSha),
-  }
-  const { urlChanged } = await workerRegistry.registerWorker(registration)
-  // If Render URL changed (e.g., after redeploy), notify Cloudflare Pages via GitHub Action
-  if (urlChanged) {
-    void triggerGithubAction(workerUrl(currentUrl))
+  // Non-fatal: if Supabase is unreachable, backend still starts
+  try {
+    const registration = {
+      workerId: workerId(workerIdValue),
+      githubAccountId: githubAccountId(
+        isRender ? 'render-admin' : `codespace-${codespaceAccounts[0]?.accountId ?? 'unknown'}`,
+      ),
+      codespaceId: isRender ? null : process.env.CODESPACE_NAME ?? null,
+      environmentType,
+      currentUrl: workerUrl(currentUrl),
+      runningCommitSha: commitSha(runningCommitSha),
+    }
+    const { urlChanged } = await workerRegistry.registerWorker(registration)
+    // If Render URL changed (e.g., after redeploy), notify Cloudflare Pages via GitHub Action
+    if (urlChanged) {
+      void triggerGithubAction(workerUrl(currentUrl))
+    }
+  } catch (error) {
+    ctx.logger.warn(
+      `Dhira: worker registration failed (non-fatal): ${error instanceof Error ? error.message : String(error)}`,
+    )
   }
   ctx.logger.info(
     `Dhira backend started: worker=${workerIdValue}, env=${environmentType}, url=${currentUrl}`,

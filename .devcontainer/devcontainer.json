@@ -14,7 +14,7 @@
   "features": {
     "ghcr.io/devcontainers/features/node:1": {},
     "ghcr.io/devcontainers/features/sshd:1": {
-        "version": "latest"
+      "version": "latest"
     }
   },
   "postCreateCommand": "bash /workspaces/dhira/.devcontainer/setup.sh",
@@ -25,9 +25,9 @@
   "forwardPorts": [8001],
   "portsAttributes": {
     "8001": {
-      "label": "Dhira Backend",
+      "label": "Dhira Backend (local; public access via ngrok)",
       "protocol": "http",
-      "visibility": "public"
+      "visibility": "private"
     }
   },
   "remoteUser": "node",
@@ -40,6 +40,7 @@
     "APP_ENV": "production",
     "PORT": "8001",
     "HOST": "0.0.0.0",
+    "NGROK_ENABLED": "true",
     "WORKER_HEARTBEAT_EXPIRY_MS": "180000",
     "WORKER_HEALTH_CHECK_INTERVAL_MS": "30000",
     "WORKER_LEASE_DURATION_MS": "300000",

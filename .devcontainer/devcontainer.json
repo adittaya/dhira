@@ -12,7 +12,10 @@
     }
   },
   "features": {
-    "ghcr.io/devcontainers/features/node:1": {}
+    "ghcr.io/devcontainers/features/node:1": {},
+    "ghcr.io/devcontainers/features/sshd:1": {
+        "version": "latest"
+    }
   },
   "postCreateCommand": "bash /workspaces/dhira/.devcontainer/setup.sh",
   "postStartCommand": "bash /workspaces/dhira/.devcontainer/codespace-start.sh",

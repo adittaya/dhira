@@ -24,6 +24,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Check Codespaces shell scripts
+        run: bash -n .devcontainer/setup.sh .devcontainer/codespace-start.sh
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build workspace

@@ -64,11 +64,13 @@ function getWorkerId(): string {
 
 /** Get current URL from env. */
 function getCurrentUrl(): string {
-  return (
-    process.env.CURRENT_URL ||
-    process.env.RENDER_EXTERNAL_URL ||
-    `http://localhost:${process.env.PORT ?? 3000}`
-  )
+  // Public Codespace URL format: https://<codespace>-<port>.app.github.dev
+  if (process.env.CURRENT_URL) return process.env.CURRENT_URL
+  if (process.env.RENDER_EXTERNAL_URL) return process.env.RENDER_EXTERNAL_URL
+  if (process.env.CODESPACE_NAME && process.env.PORT) {
+    return `https://${process.env.CODESPACE_NAME}-${process.env.PORT}.app.github.dev`
+  }
+  return `http://localhost:${process.env.PORT ?? 3000}`
 }
 
 /** Parse Codespace account tokens from env vars. */
@@ -143,18 +145,34 @@ async function triggerGithubAction(newUrl: string): Promise<void> {
 async function buildContext(): Promise<Context> {
   const ctx = new Context()
 
-  // Validate required env vars
-  validateSupabaseEnv(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_ANON_KEY,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-  )
-  validateTigrisEnv(
-    process.env.TIGRIS_ENDPOINT,
-    process.env.TIGRIS_ACCESS_KEY_ID,
-    process.env.TIGRIS_SECRET_ACCESS_KEY,
-    process.env.TIGRIS_BUCKET,
-  )
+  // Validate required env vars (non-fatal — backend should still start)
+  let supabaseValid = true
+  let tigrisValid = true
+  try {
+    validateSupabaseEnv(
+      process.env.SUPABASE_URL,
+      process.env.SUPABASE_ANON_KEY,
+      process.env.SUPABASE_SERVICE_ROLE_KEY,
+    )
+  } catch (error) {
+    supabaseValid = false
+    console.warn('dhira-backend: Supabase env validation failed:', error instanceof Error ? error.message : error)
+  }
+  try {
+    validateTigrisEnv(
+      process.env.TIGRIS_ENDPOINT,
+      process.env.TIGRIS_ACCESS_KEY_ID,
+      process.env.TIGRIS_SECRET_ACCESS_KEY,
+      process.env.TIGRIS_BUCKET,
+    )
+  } catch (error) {
+    tigrisValid = false
+    console.warn('dhira-backend: Tigris env validation failed:', error instanceof Error ? error.message : error)
+  }
+
+  if (!supabaseValid || !tigrisValid) {
+    console.warn('dhira-backend: Some env vars missing. Backend will start but may have limited functionality.')
+  }
 
   const environmentType = getEnvironmentType()
   const workerIdValue = getWorkerId()

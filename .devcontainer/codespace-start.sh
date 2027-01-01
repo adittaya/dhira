@@ -62,13 +62,16 @@ cd /workspaces/dhira
 mark_step_in_progress "git_pull" "Pulling latest changes from GitHub repository"
 CURRENT_SHA=$(git rev-parse HEAD)
 echo "Current commit: $CURRENT_SHA"
-git pull --ff-only origin main || {
+if git pull --ff-only origin main; then
+  NEW_SHA=$(git rev-parse HEAD)
+  echo "New commit: $NEW_SHA"
+  mark_step_done "git_pull" "Pulled latest code from GitHub"
+else
   echo "WARNING: git pull failed, continuing with current code"
+  NEW_SHA=$(git rev-parse HEAD)
+  echo "New commit: $NEW_SHA (unchanged)"
   mark_step_failed "git_pull" "git pull failed"
-}
-NEW_SHA=$(git rev-parse HEAD)
-echo "New commit: $NEW_SHA"
-mark_step_done "git_pull" "Pulled latest code from GitHub"
+fi
 
 # Step 3: Install dependencies
 mark_step_in_progress "npm_install" "Installing npm dependencies"

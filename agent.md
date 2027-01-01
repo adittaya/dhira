@@ -397,7 +397,7 @@ The CLI token authenticates but does **not** have sufficient privileges to run S
 
 Supabase does **not** support raw SQL execution directly via the Python client (`supabase-py`). Run SQL in Supabase SQL Editor at https://app.supabase.com/project/_/sql
 
-Direct PostgreSQL connection (psycopg2) from this environment is blocked (DNS unreachable).
+Direct PostgreSQL connection (psycopg2) using `DATABASE_PASSWORD` from `SUPABASE.env` was attempted — connection failed because the Supabase instance (`db.bgyebnjrrkifaqdylxry.supabase.co`) only resolves to an IPv6 address which this environment cannot reach. SQL must be run manually in Supabase SQL Editor.
 
 ### SQL to create Dhira tables
 

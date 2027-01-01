@@ -380,6 +380,19 @@ Variable names from `SUPABASE.env`:
 | `SUPABASE_SERVICE_ROLE_KEY` |
 | `SUPABASE_ACCESS_TOKEN` |
 
+Variable names from `SUPABASE_CLI_ACCESS_TOKEN.env`:
+| Variable Name |
+|---------------|
+| `SUPABASE_ACCESS_TOKEN` |
+
+### Supabase CLI Access Token
+
+The Supabase CLI access token (`SUPABASE_ACCESS_TOKEN` from `SUPABASE_CLI_ACCESS_TOKEN.env`) was used to:
+1. Authenticate with `supabase login` — ✅ successful
+2. Run `supabase db query --file` with `--remote` and `--yes` — ❌ 403 insufficient privileges
+
+The CLI token authenticates but does **not** have sufficient privileges to run SQL on project `bgyebnjrrkifaqdylxry`. The SQL must be run manually in Supabase SQL Editor.
+
 ### Running SQL on Supabase
 
 Supabase does **not** support raw SQL execution directly via the Python client (`supabase-py`). Run SQL in Supabase SQL Editor at https://app.supabase.com/project/_/sql

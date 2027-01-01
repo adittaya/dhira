@@ -313,6 +313,187 @@ gh api /repos/ritamgaming829-spec/dhira/codespaces/secrets
 
 ---
 
+## Codespace Environmental Variable Setup — Complete Working Guide
+
+## Overview
+Codespaces need environmental variables to run the Dhira backend. Since the repository is **PUBLIC**, `git pull` works without authentication. The key requirement is setting all Supabase/Tigris/Runtime env vars as Codespace secrets so the backend can start properly.
+
+---
+
+## Step 1: Verify Environmental Variable Files (6 files in root)
+
+Run this Python command to check variable names only (**never values**):
+
+```bash
+python3 << 'PYEOF'
+import os, glob
+for env_file in sorted(glob.glob('/home/limitlessjourney829/dhira/*.env')):
+    print(f"--- {os.path.basename(env_file)} ---")
+    with open(env_file) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith('#') and '=' in line:
+                print(f"  Variable: {line.split('=',1)[0].strip()}")
+    print()
+PYEOF
+```
+
+**Expected output (variable names only):**
+
+| File | Variables |
+|------|-----------|
+| `CLOUDFLARE.env` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| `GITHUB_AND_CODESPACE.env` | `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN` |
+| `SUPABASE.env` | `DATABASE_PASSWORD`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN` |
+| `SUPABASE_CLI_ACCESS_TOKEN.env` | `SUPABASE_ACCESS_TOKEN` |
+| `TIGRIS_STORAGE.env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_ENDPOINT_URL_IAM`, `AWS_REGION`, `AWS_BUCKET_NAME` |
+| `render_access_token.env` | `RENDER_ACCESS_TOKEN`, `SERVICE_ID`, `RENDER_BACKEND_URL` |
+
+All files are gitignored (`*.env` pattern in `.gitignore`).
+
+---
+
+## Step 2: Set Codespace Secrets on Both Repos
+
+### Required Codespace Secrets
+
+Set these as **repository-level Codespace secrets** on both `rotarota990/dhira` and `ritamgaming829-spec/dhira`:
+
+| Secret Name | Source File | Purpose |
+|-------------|-------------|---------|
+| `SUPABASE_URL` | `SUPABASE.env` | Supabase project URL |
+| `SUPABASE_ANON_KEY` | `SUPABASE.env` | Supabase anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | `SUPABASE.env` | Supabase service role key (server-side) |
+| `TIGRIS_ENDPOINT` | `TIGRIS_STORAGE.env` | Tigris S3 endpoint |
+| `TIGRIS_ACCESS_KEY_ID` | `TIGRIS_STORAGE.env` | Tigris access key ID |
+| `TIGRIS_SECRET_ACCESS_KEY` | `TIGRIS_STORAGE.env` | Tigris secret access key |
+| `TIGRIS_BUCKET` | `TIGRIS_STORAGE.env` | Tigris bucket name (`dhira-bucket`) |
+| `TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS` | `.env` | Presigned URL expiry (default: 900) |
+| `ENVIRONMENT_TYPE` | `.env` | Set to `codespace` |
+| `PORT` | `.env` | Set to `3000` |
+| `HOST` | `.env` | Set to `0.0.0.0` |
+| `APP_ENV` | `.env` | Set to `production` |
+| `WORKER_HEARTBEAT_EXPIRY_MS` | `.env` | Worker heartbeat expiry (default: 180000) |
+| `WORKER_HEALTH_CHECK_INTERVAL_MS` | `.env` | Health check interval (default: 30000) |
+| `WORKER_LEASE_DURATION_MS` | `.env` | Worker lease duration (default: 300000) |
+| `HEARTBEAT_INTERVAL_MS` | `.env` | Heartbeat interval (default: 30000) |
+| `TRAFFIC_SELECTION_STRATEGY` | `.env` | Traffic selection strategy (default: `render-first`) |
+| `PREFER_CODESPACES` | `.env` | Set to `true` |
+| `GITHUB_REPOSITORY_OWNER` | `.env` | Set to `adittaya` |
+| `GITHUB_REPOSITORY_NAME` | `.env` | Set to `dhira` |
+| `GITHUB_REPOSITORY_URL` | `.env` | Set to `https://github.com/adittaya/dhira.git` |
+
+### Python Command to Set Secrets (never prints token values)
+
+Run this for **each Codespace account** (rotarota990 and ritamgaming829-spec):
+
+```bash
+python3 << 'PYEOF'
+import os, subprocess, json, base64
+from nacl.public import SealedBox, PublicKey
+import nacl.encoding
+
+def load_env_file(filename):
+    values = {}
+    path = os.path.join(os.getcwd(), filename)
+    if not os.path.exists(path): return values
+    with open(path) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line: continue
+            key, _, val = line.partition('=')
+            values[key.strip()] = val.strip().strip('"').strip("'")
+    return values
+
+env = load_env_file('.env')
+github_env = load_env_file('GITHUB_AND_CODESPACE.env')
+
+codespace_token = github_env.get('CODESPACE_1_GITHUB_TOKEN', '')  # or CODESPACE_2_GITHUB_TOKEN
+repo_owner = 'rotarota990'  # or 'ritamgaming829-spec'
+repo_name = 'dhira'
+
+if not codespace_token:
+    raise SystemExit('CODESPACE token not found')
+
+subprocess.run(['gh', 'auth', 'login', '--with-token'],
+    input=codespace_token, capture_output=True, text=True)
+
+result = subprocess.run(
+    ['gh', 'api', f'/repos/{repo_owner}/{repo_name}/codespaces/secrets/public-key'],
+    capture_output=True, text=True,
+    env={**os.environ, 'GH_TOKEN': codespace_token}
+)
+if result.returncode != 0:
+    raise SystemExit(f'Failed to get public key: {result.stderr[:200]}')
+
+pubkey_data = json.loads(result.stdout)
+key_id = pubkey_data['key_id']
+public_key_b64 = pubkey_data['key']
+
+public_key = PublicKey(public_key_b64.encode(), encoder=nacl.encoding.Base64Encoder)
+sealed_box = SealedBox(public_key)
+
+secrets_to_set = {
+    'SUPABASE_URL': env.get('SUPABASE_URL', ''),
+    'SUPABASE_ANON_KEY': env.get('SUPABASE_ANON_KEY', ''),
+    'SUPABASE_SERVICE_ROLE_KEY': env.get('SUPABASE_SERVICE_ROLE_KEY', ''),
+    'TIGRIS_ENDPOINT': env.get('TIGRIS_ENDPOINT', ''),
+    'TIGRIS_ACCESS_KEY_ID': env.get('TIGRIS_ACCESS_KEY_ID', ''),
+    'TIGRIS_SECRET_ACCESS_KEY': env.get('TIGRIS_SECRET_ACCESS_KEY', ''),
+    'TIGRIS_BUCKET': env.get('TIGRIS_BUCKET', ''),
+    'ENVIRONMENT_TYPE': env.get('ENVIRONMENT_TYPE', 'codespace'),
+    'PORT': env.get('PORT', '3000'),
+    'HOST': env.get('HOST', '0.0.0.0'),
+    'APP_ENV': env.get('APP_ENV', 'production'),
+    'WORKER_HEARTBEAT_EXPIRY_MS': env.get('WORKER_HEARTBEAT_EXPIRY_MS', '180000'),
+    'WORKER_HEALTH_CHECK_INTERVAL_MS': env.get('WORKER_HEALTH_CHECK_INTERVAL_MS', '30000'),
+    'WORKER_LEASE_DURATION_MS': env.get('WORKER_LEASE_DURATION_MS', '300000'),
+    'HEARTBEAT_INTERVAL_MS': env.get('HEARTBEAT_INTERVAL_MS', '30000'),
+    'TRAFFIC_SELECTION_STRATEGY': env.get('TRAFFIC_SELECTION_STRATEGY', 'render-first'),
+    'PREFER_CODESPACES': env.get('PREFER_CODESPACES', 'true'),
+    'TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS': env.get('TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS', '900'),
+    'GITHUB_REPOSITORY_OWNER': env.get('GITHUB_REPOSITORY_OWNER', 'adittaya'),
+    'GITHUB_REPOSITORY_NAME': env.get('GITHUB_REPOSITORY_NAME', 'dhira'),
+    'GITHUB_REPOSITORY_URL': env.get('GITHUB_REPOSITORY_URL', 'https://github.com/adittaya/dhira.git'),
+}
+
+for var_name, var_value in secrets_to_set.items():
+    if not var_value:
+        continue
+    encrypted = sealed_box.encrypt(var_value.encode())
+    encrypted_value = base64.b64encode(encrypted).decode()
+    result = subprocess.run(
+        ['gh', 'api', '-X', 'PUT',
+         f'/repos/{repo_owner}/{repo_name}/codespaces/secrets/{var_name}',
+         '-f', f'encrypted_value={encrypted_value}',
+         '-f', f'key_id={key_id}'],
+        capture_output=True, text=True,
+        env={**os.environ, 'GH_TOKEN': codespace_token}
+    )
+    if result.returncode == 0:
+        print(f'{repo_owner}/{repo_name}: {var_name} set')
+    else:
+        print(f'{repo_owner}/{repo_name}: {var_name} FAILED: {result.stderr[:100]}')
+
+print(f'\nDone setting Codespace secrets on {repo_owner}/{repo_name}.')
+PYEOF
+```
+
+**Run for both accounts:**
+- Account 1: `repo_owner = 'rotarota990'`, use `CODESPACE_1_GITHUB_TOKEN`
+- Account 2: `repo_owner = 'ritamgaming829-spec'`, use `CODESPACE_2_GITHUB_TOKEN`
+
+**Verify secrets are set:**
+```bash
+gh auth login --with-token  # paste CODESPACE_1_GITHUB_TOKEN or CODESPACE_2_GITHUB_TOKEN
+gh api /repos/rotarota990/dhira/codespaces/secrets
+gh api /repos/ritamgaming829-spec/dhira/codespaces/secrets
+```
+
+**Expected:** Both repos show all secrets listed (20+ secrets each).
+
+---
+
 ## Step 3: Create New Codespaces
 
 **After** all Codespace secrets are set, create new Codespaces:
@@ -343,8 +524,7 @@ gh codespace list --repo ritamgaming829-spec/dhira
 When a Codespace starts, the following runs automatically:
 
 1. **`.devcontainer/setup.sh`** (runs once on creation):
-   - Configures git auth (repo is public, no auth needed for `git pull`)
-   - `git pull --ff-only origin main` from `adittaya/dhira`
+   - `git pull --ff-only origin main` from `adittaya/dhira` (repo is public, no auth needed)
    - `pnpm install --frozen-lockfile`
    - `pnpm run build` (compiles TypeScript)
 
@@ -352,6 +532,7 @@ When a Codespace starts, the following runs automatically:
    - `git pull --ff-only origin main` (gets latest code)
    - Rebuilds if commit SHA changed (`pnpm install` + `pnpm run build`)
    - Starts backend: `node apps/dhira-backend/dist/index.js` on port 3000
+   - Writes deployment status to `/tmp/dhira-deploy-status.json`
    - Waits for `/health` endpoint to be ready
 
 **Environment variables injected via `containerEnv` in devcontainer.json:**
@@ -392,7 +573,38 @@ curl https://dhira-codespace-2-yyy.github.dev/health
 
 ---
 
-## Step 6: Codespace URL Auto-Sync (Event-Driven)
+## Step 6: Deployment Status Endpoint
+
+Each Codespace backend exposes a `/deploy-status` endpoint that shows deployment progress with checkmarks:
+
+```bash
+curl https://dhira-codespace-1-xxx.github.dev/deploy-status
+```
+
+**Example response:**
+```json
+{
+  "step": "health_check",
+  "status": "completed",
+  "message": "Backend health check passed",
+  "timestamp": "2027-01-01T09:30:00Z",
+  "all_completed": true,
+  "step_status": {
+    "git_auth": "✅ completed",
+    "git_pull": "✅ completed",
+    "npm_install": "✅ completed",
+    "ts_build": "✅ completed",
+    "backend_start": "✅ completed",
+    "health_check": "✅ completed"
+  }
+}
+```
+
+Step status indicators: ✅ (completed), ⏳ (in_progress), ❌ (failed), ⏸️ (pending)
+
+---
+
+## Step 7: Codespace URL Auto-Sync (Event-Driven)
 
 When a Codespace restarts and gets a new URL:
 
@@ -416,10 +628,24 @@ When a Codespace restarts and gets a new URL:
 |------|---------|
 | **Never print token values** | Only variable names, never values |
 | **Never commit `.env` files** | Only `.env.example` committed |
-| **Set Codespace secrets BEFORE creating Codespaces** | Otherwise `git pull` and backend startup fail |
+| **Set Codespace secrets BEFORE creating Codespaces** | Otherwise backend startup fails |
+| **SSH feature enabled** | `ghcr.io/devcontainers/features/sshd:1` added to devcontainer.json for debugging |
+| **Port 3000 public** | Must be set to public visibility for frontend access |
 | **One Codespace per account in production** | Delete unused Codespaces |
 | **Builds in `/tmp/opencode/`** | Never in home/workspace disk |
 | **Google OAuth in Cloudflare only** | Never in Render or Codespaces |
+
+---
+
+## Debugging Codespace Issues
+
+If the backend isn't starting:
+
+1. **SSH into Codespace:** `gh codespace ssh -c <codespace-name>`
+2. **Check backend log:** `tail -30 /tmp/dhira-backend.log`
+3. **Check deploy status:** `cat /tmp/dhira-deploy-status.json`
+4. **Check running processes:** `ps aux | grep node`
+5. **Check port visibility:** `gh codespace ports -c <codespace-name>`
 
 ---
 

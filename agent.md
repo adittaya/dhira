@@ -146,6 +146,54 @@ Variable name mapping used:
 - **Build**: Copy workspace to `/tmp/opencode/dhira-build`, run `pnpm install && pnpm run build`
 - DeepSeek Harness reference (read-only, temp): `/tmp/opencode/deepseek-harness`
 
+## Frontend (apps/dhira-web)
+
+Built on DeepSeek Harness web app patterns (Vite + React + React Router), rebranded from DeepSeek Harness to Dhira.
+
+### Frontend structure
+```
+apps/dhira-web/
+├── package.json              # Vite + React + React Router
+├── vite.config.ts            # Vite config with API proxy
+├── tsconfig.json             # TypeScript config
+├── index.html                # Entry HTML with Dhira branding
+├── .env.example              # Frontend env placeholders (committed)
+├── public/
+│   └── favicon.svg           # Dhira favicon
+└── src/
+    ├── main.tsx              # React entry with Dhira branding CSS vars
+    ├── App.tsx               # Routing with protected routes
+    ├── index.css             # Dhira-branded styles (slate + cyan palette)
+    ├── config/
+    │   └── branding.ts       # Dhira brand config (colors, fonts, spacing)
+    ├── lib/
+    │   ├── api.ts            # Backend API client (all Dhira endpoints)
+    │   └── auth.ts           # Google Sign-In helpers, session management
+    ├── components/
+    │   ├── Navbar.tsx        # Top nav with Dhira branding, logout
+    │   └── GoogleLoginButton.tsx  # Google Identity Services SDK button
+    └── pages/
+        ├── Login.tsx         # Google login page (client-side SDK)
+        ├── Dashboard.tsx     # Worker health overview & stats
+        ├── Workers.tsx       # Worker list table
+        ├── Storage.tsx       # Tigris presigned upload/download URLs
+        └── Settings.tsx      # Config & security info
+```
+
+### Google OAuth security
+- `GOOGLE_CLIENT_ID` (public) — exposed via `VITE_GOOGLE_CLIENT_ID` for Google Sign-In SDK
+- `GOOGLE_CLIENT_SECRET` — **Cloudflare only**, never in frontend, Render, or Codespaces
+- Token exchange happens via Cloudflare auth proxy (`/auth/google/verify`)
+
+### Frontend routes
+| Route | Component | Auth required |
+|-------|-----------|---------------|
+| `/login` | Login | No |
+| `/` | Dashboard | Yes |
+| `/workers` | Workers | Yes |
+| `/storage` | Storage | Yes |
+| `/settings` | Settings | Yes |
+
 ## Implementation Stages
 
 | Stage | Status |
@@ -153,7 +201,7 @@ Variable name mapping used:
 | Stage 1 — Inspect | ✅ Complete |
 | Stage 2 — Architecture plan | ✅ Complete |
 | Stage 3 — Implement | ✅ Complete (all plugins built) |
-| Stage 4 — Configuration | ✅ Complete (.env.example, render.yaml, devcontainer) |
+| Stage 4 — Configuration | ✅ Complete (.env.example, render.yaml, devcontainer, frontend) |
 | Stage 5 — Testing | ⏳ Pending (requires Supabase, Tigris, Render, GitHub credentials) |
 | Stage 6 — Documentation | ⏳ Pending |
 
@@ -174,6 +222,7 @@ Variable name mapping used:
 1. Create Supabase tables (see schema in agent.md)
 2. Configure Render environment variables (from .env.render.example)
 3. Configure Codespace devcontainer
-4. Test build in temp directory
-5. Test health endpoint and worker registration
-6. Document remaining manual configuration requirements
+4. Configure Cloudflare auth proxy for Google OAuth
+5. Test build in temp directory (`pnpm run build`)
+6. Test health endpoint and worker registration
+7. Document remaining manual configuration requirements

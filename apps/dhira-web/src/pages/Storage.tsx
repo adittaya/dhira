@@ -21,7 +21,7 @@ export function Storage() {
     setLoading(true)
     setError(null)
     try {
-      const result = await api.presignedUpload({ object_key: key, content_type: contentType })
+      const result = await api.presignedUpload({ objectKey: key, contentType: contentType || undefined })
       setUploadResult(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate upload URL')
@@ -34,7 +34,7 @@ export function Storage() {
     setLoading(true)
     setError(null)
     try {
-      const result = await api.presignedDownload({ object_key: key })
+      const result = await api.presignedDownload({ objectKey: key })
       setDownloadResult(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate download URL')

@@ -57,14 +57,14 @@ export const api = {
   selectWorker: (): Promise<{ worker_id: string; url: string; environment_type: string; strategy: string }> =>
     request('/worker/select'),
 
-  presignedUpload: (body: { object_key: string; content_type?: string }) =>
-    request<{ url: string; method: string; object_key: string; expires_in: number }>(
+  presignedUpload: (body: { objectKey: string; contentType?: string }) =>
+    request<{ url: string; method: string; objectKey: string; expiresAt: string }>(
       '/storage/presigned-upload',
       { method: 'POST', body: JSON.stringify(body) },
     ),
 
-  presignedDownload: (body: { object_key: string }) =>
-    request<{ url: string; method: string; object_key: string }>(
+  presignedDownload: (body: { objectKey: string }) =>
+    request<{ url: string; method: string; objectKey: string }>(
       '/storage/presigned-download',
       { method: 'POST', body: JSON.stringify(body) },
     ),

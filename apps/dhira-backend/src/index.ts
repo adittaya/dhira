@@ -98,6 +98,43 @@ function getAdminToken(): string | null {
   return process.env.GITHUB_ADMIN_TOKEN ?? null
 }
 
+/** Parse worker authorization token. */
+function getWorkerToken(): string | null {
+  return process.env.DHIRA_WORKER_TOKEN ?? null
+}
+
+/** Extract bearer token from Authorization header. */
+function getBearerToken(req: IncomingMessage): string | null {
+  const auth = req.headers.authorization
+  if (!auth || !auth.startsWith('Bearer ')) return null
+  return auth.slice(7)
+}
+
+/** Check if a request is authenticated as admin or worker.
+ * Returns true if the bearer token matches admin or worker token.
+ */
+function isAuthenticated(req: IncomingMessage): boolean {
+  const token = getBearerToken(req)
+  if (!token) return false
+  if (getAdminToken() && token === getAdminToken()) return true
+  if (getWorkerToken() && token === getWorkerToken()) return true
+  return false
+}
+
+/** Send a 401 Unauthorized response. */
+function sendUnauthorized(res: import('node:http').ServerResponse): void {
+  res.setHeader('Content-Type', 'application/json')
+  res.writeHead(401)
+  res.end(JSON.stringify({ error: 'unauthorized: missing or invalid bearer token' }))
+}
+
+/** Check authentication for protected routes. Returns true if authenticated, false if 401 was sent. */
+function requireAuth(req: IncomingMessage, res: import('node:http').ServerResponse): boolean {
+  if (isAuthenticated(req)) return true
+  sendUnauthorized(res)
+  return false
+}
+
 /** Parse repository info. */
 function getRepositoryConfig(): { owner: string; name: string } | null {
   const owner = process.env.GITHUB_REPOSITORY_OWNER
@@ -197,9 +234,9 @@ async function buildContext(): Promise<Context> {
   const authorizedWorkerIds = new Set<string>()
   // Add Render worker id as authorized
   authorizedWorkerIds.add(workerIdValue)
-  // Add all codespace worker ids
+  // Add all codespace worker ids (accountId already equals CODESPACE_NAME)
   for (const acc of codespaceAccounts) {
-    authorizedWorkerIds.add(`codespace-${acc.accountId}`)
+    authorizedWorkerIds.add(acc.accountId)
   }
 
   // Create and register WorkerRegistry
@@ -217,6 +254,9 @@ async function buildContext(): Promise<Context> {
     currentUrl,
     heartbeatIntervalMs: parseInt(process.env.HEARTBEAT_INTERVAL_MS ?? '30000', 10),
     workerRegistry,
+    supabaseUrl: process.env.SUPABASE_URL,
+    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    tigrisEndpoint: process.env.TIGRIS_ENDPOINT,
   }
   const healthMonitor = new HealthMonitor(ctx, healthMonitorOptions)
   ctx.provide('healthMonitor', healthMonitor)
@@ -338,16 +378,33 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
     res.setHeader('Content-Type', 'application/json')
 
     try {
-      // Health endpoint
-      if (pathname === '/health' && req.method === 'GET') {
-        const health = healthMonitor.getHealth()
+      // Health endpoints — public
+      if (pathname === '/health/live' && req.method === 'GET') {
         res.writeHead(200)
+        res.end(JSON.stringify({ status: 'alive', timestamp: Date.now() }))
+        return
+      }
+
+      if (pathname === '/health/ready' && req.method === 'GET') {
+        const health = healthMonitor.getHealth()
+        const statusCode = health.ready ? 200 : 503
+        res.writeHead(statusCode)
         res.end(JSON.stringify(health))
         return
       }
 
-      // Worker registration endpoint (called by Codespaces)
+      // Backward-compatible /health — returns readiness
+      if (pathname === '/health' && req.method === 'GET') {
+        const health = healthMonitor.getHealth()
+        const statusCode = health.ready ? 200 : 503
+        res.writeHead(statusCode)
+        res.end(JSON.stringify(health))
+        return
+      }
+
+      // Worker registration endpoint (called by Codespaces) — requires auth
       if (pathname === '/worker/register' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
         const body = await readBody(req)
         const registration = JSON.parse(body)
         const { worker, urlChanged } = await workerRegistry.registerWorker(registration)
@@ -360,8 +417,9 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
         return
       }
 
-      // Worker heartbeat endpoint
+      // Worker heartbeat endpoint — requires auth
       if (pathname === '/worker/heartbeat' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
         const body = await readBody(req)
         const heartbeat = JSON.parse(body)
         await workerRegistry.recordHeartbeat(heartbeat)
@@ -370,15 +428,16 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
         return
       }
 
-      // List workers (Render only)
+      // List workers (Render only) — requires auth
       if (pathname === '/worker/list' && req.method === 'GET') {
+        if (!requireAuth(req, res)) return
         const workers = await workerRegistry.listWorkers()
         res.writeHead(200)
         res.end(JSON.stringify({ workers }))
         return
       }
 
-      // Deployment status endpoint (shows deployment progress with checkmarks)
+      // Deployment status endpoint — public
       if (pathname === '/deploy-status' && req.method === 'GET') {
         const statusFile = '/tmp/dhira-deploy-status.json'
         let status = {
@@ -445,31 +504,44 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
         return
       }
 
-      // Start Codespaces (Render only)
+      // Start Codespaces (Render only) — requires auth
       if (pathname === '/codespaces/start' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
         const results = await codespaceManager.startAllCodespaces()
         res.writeHead(200)
         res.end(JSON.stringify({ results }))
         return
       }
 
-      // Tigris presigned upload URL
+      // Tigris presigned upload URL — requires auth
       if (pathname === '/storage/presigned-upload' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
         const body = await readBody(req)
         const { objectKey, contentType } = JSON.parse(body)
-        const result = tigrisStorage.getPresignedUploadUrl(objectKey, contentType)
+        const result = await tigrisStorage.getPresignedUploadUrl(objectKey, contentType)
         res.writeHead(200)
         res.end(JSON.stringify(result))
         return
       }
 
-      // Tigris presigned download URL
+      // Tigris presigned download URL — requires auth
       if (pathname === '/storage/presigned-download' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
         const body = await readBody(req)
         const { objectKey } = JSON.parse(body)
-        const result = tigrisStorage.getPresignedDownloadUrl(objectKey)
+        const result = await tigrisStorage.getPresignedDownloadUrl(objectKey)
         res.writeHead(200)
         res.end(JSON.stringify(result))
+        return
+      }
+
+      // Chat endpoint — requires auth
+      if (pathname === '/chat' && req.method === 'POST') {
+        if (!requireAuth(req, res)) return
+        const body = await readBody(req)
+        const { message } = JSON.parse(body)
+        res.writeHead(200)
+        res.end(JSON.stringify({ response: `Dhira backend received: "${message}".` }))
         return
       }
 

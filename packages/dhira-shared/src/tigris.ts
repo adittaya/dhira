@@ -1,8 +1,12 @@
 /**
  * Tigris object storage client factory for Dhira.
- * Supports direct browser-to-Tigris transfers via presigned URLs.
+ * Supports direct browser-to-Tigris transfers via cryptographically signed presigned URLs.
+ * Uses AWS SDK v3 S3-compatible signing (Tigris is S3-compatible).
  * @module @dhira/dsh-shared/tigris
  */
+
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 /** Tigris client configuration. */
 export interface TigrisConfig {
@@ -44,16 +48,59 @@ export function validateTigrisEnv(
   }
 }
 
-/** Generate a presigned URL for direct browser upload to Tigris. */
-export function generatePresignedUploadUrl(
+/** Create an S3-compatible client configured for Tigris. */
+export function createTigrisS3Client(config: TigrisConfig): S3Client {
+  return new S3Client({
+    region: 'us-east-1',
+    endpoint: config.endpoint,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+    forcePathStyle: true,
+  })
+}
+
+/** Validate object key: must be non-empty and not contain path traversal. */
+export function validateObjectKey(objectKey: string): void {
+  if (!objectKey || objectKey.trim().length === 0) {
+    throw new Error('Object key is required')
+  }
+  if (objectKey.includes('..')) {
+    throw new Error('Object key must not contain path traversal sequences')
+  }
+  if (objectKey.startsWith('/') || objectKey.includes('//')) {
+    throw new Error('Object key must not start with slash or contain double slashes')
+  }
+}
+
+/** Validate content type: must be a valid MIME type if provided. */
+export function validateContentType(contentType: string | undefined): void {
+  if (contentType === undefined || contentType === '') return
+  const mimeRegex = /^[a-zA-Z0-9][a-zA-Z0-9!#&^_`{~-]*\/[a-zA-Z0-9!#&^_`{~-]+$/
+  if (!mimeRegex.test(contentType)) {
+    throw new Error(`Invalid content type: ${contentType}`)
+  }
+}
+
+/** Generate a cryptographically signed presigned URL for direct browser upload to Tigris. */
+export async function generatePresignedUploadUrl(
   config: TigrisConfig,
   objectKey: string,
   contentType: string,
-): { url: string; method: string; objectKey: string } {
-  // Tigris S3-compatible presigned URL pattern.
-  // In production this would be signed with the Tigris SDK or AWS SDK v3.
-  const expiry = config.presignedUrlExpirySeconds
-  const url = `${config.endpoint}/${config.bucket}/${encodeURIComponent(objectKey)}?X-Tigris-Expires=${expiry}&X-Tigris-Content-Type=${encodeURIComponent(contentType)}`
+): Promise<{ url: string; method: string; objectKey: string }> {
+  validateObjectKey(objectKey)
+  validateContentType(contentType)
+
+  const client = createTigrisS3Client(config)
+  const command = new PutObjectCommand({
+    Bucket: config.bucket,
+    Key: objectKey,
+    ContentType: contentType,
+  })
+  const url = await getSignedUrl(client, command, {
+    expiresIn: config.presignedUrlExpirySeconds,
+  })
   return {
     url,
     method: 'PUT',
@@ -61,13 +108,21 @@ export function generatePresignedUploadUrl(
   }
 }
 
-/** Generate a presigned URL for direct browser download from Tigris. */
-export function generatePresignedDownloadUrl(
+/** Generate a cryptographically signed presigned URL for direct browser download from Tigris. */
+export async function generatePresignedDownloadUrl(
   config: TigrisConfig,
   objectKey: string,
-): { url: string; method: string; objectKey: string } {
-  const expiry = config.presignedUrlExpirySeconds
-  const url = `${config.endpoint}/${config.bucket}/${encodeURIComponent(objectKey)}?X-Tigris-Expires=${expiry}`
+): Promise<{ url: string; method: string; objectKey: string }> {
+  validateObjectKey(objectKey)
+
+  const client = createTigrisS3Client(config)
+  const command = new GetObjectCommand({
+    Bucket: config.bucket,
+    Key: objectKey,
+  })
+  const url = await getSignedUrl(client, command, {
+    expiresIn: config.presignedUrlExpirySeconds,
+  })
   return {
     url,
     method: 'GET',

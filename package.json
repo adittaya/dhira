@@ -20,19 +20,23 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@dhira/dsh-cordis": "workspace:*",
     "@dhira/dsh-brand": "workspace:*",
-    "@dhira/dsh-error": "workspace:*",
-    "@dhira/dsh-shared": "workspace:*",
-    "@dhira/dsh-worker-registry": "workspace:*",
-    "@dhira/dsh-health-monitor": "workspace:*",
     "@dhira/dsh-codespace-manager": "workspace:*",
-    "@dhira/dsh-traffic-router": "workspace:*",
+    "@dhira/dsh-cordis": "workspace:*",
+    "@dhira/dsh-error": "workspace:*",
+    "@dhira/dsh-health-monitor": "workspace:*",
+    "@dhira/dsh-shared": "workspace:*",
     "@dhira/dsh-tigris-storage": "workspace:*",
+    "@dhira/dsh-traffic-router": "workspace:*",
+    "@dhira/dsh-worker-registry": "workspace:*",
+    "@types/node": "^22.20.1",
     "oxlint": "^1.81.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11",
-    "@types/node": "^22.20.1"
+    "vitest": "^4.1.11"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
+    "@aws-sdk/s3-request-presigner": "^3.1200.0"
   }
 }

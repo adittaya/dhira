@@ -5,6 +5,7 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import { createClient } from '@supabase/supabase-js'
 import type { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import {
   type WorkerHeartbeat,
@@ -34,6 +35,12 @@ export interface HealthMonitorOptions {
   readonly heartbeatIntervalMs?: number
   /** Worker registry service (injected). */
   readonly workerRegistry: WorkerRegistry
+  /** Supabase URL for readiness check. */
+  readonly supabaseUrl?: string
+  /** Supabase service role key for readiness check. */
+  readonly supabaseServiceRoleKey?: string
+  /** Tigris endpoint for readiness check. */
+  readonly tigrisEndpoint?: string
 }
 
 /** Health response payload. */
@@ -42,7 +49,7 @@ export interface HealthResponse {
   readonly status: string
   /** Worker id. */
   readonly workerId: string
-  /** Environment type. */
+  /** Environment type: render or codespace. */
   readonly environmentType: EnvironmentType
   /** Running commit SHA. */
   readonly runningCommitSha: string
@@ -64,8 +71,15 @@ export class HealthMonitor extends Service {
   private readonly currentUrl: string
   private readonly heartbeatIntervalMs: number
   private readonly workerRegistry: WorkerRegistry
+  private readonly supabaseUrl?: string
+  private readonly supabaseServiceRoleKey?: string
+  private readonly tigrisEndpoint?: string
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private ready = false
+  private services: Record<string, 'connected' | 'disconnected' | 'unknown'> = {
+    supabase: 'unknown',
+    tigris: 'unknown',
+  }
 
   constructor(ctx: Context, options: HealthMonitorOptions) {
     super(ctx, 'healthMonitor')
@@ -75,10 +89,62 @@ export class HealthMonitor extends Service {
     this.currentUrl = options.currentUrl
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 30000
     this.workerRegistry = options.workerRegistry
+    this.supabaseUrl = options.supabaseUrl
+    this.supabaseServiceRoleKey = options.supabaseServiceRoleKey
+    this.tigrisEndpoint = options.tigrisEndpoint
   }
 
   override async [ServiceInit](): Promise<void> {
-    this.ready = true
+    // Check dependencies before declaring ready
+    this.services = {
+      supabase: 'unknown',
+      tigris: 'unknown',
+    }
+
+    let allReady = true
+
+    // Check Supabase connectivity
+    if (this.supabaseUrl && this.supabaseServiceRoleKey) {
+      try {
+        const supabase = createClient(this.supabaseUrl, this.supabaseServiceRoleKey)
+        const { error } = await supabase.from('workers').select('count', { head: true })
+        if (error) {
+          console.warn(`dhira-health-monitor: Supabase check failed: ${error.message}`)
+          this.services.supabase = 'disconnected'
+          allReady = false
+        } else {
+          this.services.supabase = 'connected'
+        }
+      } catch (error) {
+        console.warn(
+          `dhira-health-monitor: Supabase check error: ${error instanceof Error ? error.message : String(error)}`,
+        )
+        this.services.supabase = 'disconnected'
+        allReady = false
+      }
+    }
+
+    // Check Tigris endpoint reachability
+    if (this.tigrisEndpoint) {
+      try {
+        const res = await fetch(this.tigrisEndpoint, { method: 'HEAD' })
+        if (res.ok || res.status === 403 || res.status === 401) {
+          // Tigris responded (even auth errors mean it's reachable)
+          this.services.tigris = 'connected'
+        } else {
+          this.services.tigris = 'disconnected'
+          allReady = false
+        }
+      } catch (error) {
+        console.warn(
+          `dhira-health-monitor: Tigris check error: ${error instanceof Error ? error.message : String(error)}`,
+        )
+        this.services.tigris = 'disconnected'
+        allReady = false
+      }
+    }
+
+    this.ready = allReady
     this.heartbeatTimer = setInterval(
       () => void this.sendHeartbeat(),
       this.heartbeatIntervalMs,
@@ -86,7 +152,7 @@ export class HealthMonitor extends Service {
     // Send initial heartbeat immediately
     void this.sendHeartbeat()
     this.ctx.logger.info(
-      `dhira-health-monitor: initialized (worker=${this.workerId}, env=${this.environmentType})`,
+      `dhira-health-monitor: initialized (worker=${this.workerId}, env=${this.environmentType}, ready=${this.ready})`,
     )
   }
 
@@ -109,10 +175,7 @@ export class HealthMonitor extends Service {
       environmentType: this.environmentType,
       runningCommitSha: this.runningCommitSha,
       ready: this.ready,
-      services: {
-        supabase: 'unknown',
-        tigris: 'unknown',
-      },
+      services: this.services,
       timestamp: Date.now(),
     }
   }
@@ -156,7 +219,7 @@ export class HealthMonitor extends Service {
     registerRoute('/health', async (_req) => {
       const health = this.getHealth()
       return new Response(JSON.stringify(health), {
-        status: 200,
+        status: health.ready ? 200 : 503,
         headers: { 'Content-Type': 'application/json' },
       })
     })

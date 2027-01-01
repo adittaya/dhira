@@ -61,12 +61,12 @@ export class TigrisStorage extends Service {
    * Generate a presigned upload URL for direct browser-to-Tigris transfer.
    * The browser PUTs the file directly to Tigris, bypassing backend compute.
    */
-  getPresignedUploadUrl(
+  async getPresignedUploadUrl(
     objectKey: string,
     contentType: string,
     expirySeconds?: number,
-  ): PresignedUrlResult {
-    const result = generatePresignedUploadUrl(this.config, objectKey, contentType)
+  ): Promise<PresignedUrlResult> {
+    const result = await generatePresignedUploadUrl(this.config, objectKey, contentType)
     const expiresAt = Date.now() + (expirySeconds ?? this.config.presignedUrlExpirySeconds) * 1000
     return {
       url: result.url,
@@ -79,11 +79,11 @@ export class TigrisStorage extends Service {
   /**
    * Generate a presigned download URL for direct browser download from Tigris.
    */
-  getPresignedDownloadUrl(
+  async getPresignedDownloadUrl(
     objectKey: string,
     expirySeconds?: number,
-  ): PresignedUrlResult {
-    const result = generatePresignedDownloadUrl(this.config, objectKey)
+  ): Promise<PresignedUrlResult> {
+    const result = await generatePresignedDownloadUrl(this.config, objectKey)
     const expiresAt = Date.now() + (expirySeconds ?? this.config.presignedUrlExpirySeconds) * 1000
     return {
       url: result.url,

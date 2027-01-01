@@ -51,11 +51,15 @@ export function Dashboard() {
     setMessage('')
 
     try {
-      const res = await fetch(`${(typeof window !== 'undefined' && (window as any).__DHIRA_API_BASE__) || '/api'}/chat`, {
+      const res = await fetch(`${(typeof window !== 'undefined' && (window as any).__DHIRA_API_BASE__) || ''}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'Authorization' },
         body: JSON.stringify({ message }),
       })
+      if (!res.ok) {
+        const body = await res.text().catch(() => '')
+        throw new Error(`Chat error ${res.status}: ${body || res.statusText}`)
+      }
       const data = await res.json()
       setMessages((prev) => [...prev, { role: 'assistant', content: data.response || 'No response' }])
     } catch (err) {

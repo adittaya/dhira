@@ -2,7 +2,7 @@
 # =============================================================================
 # Dhira Codespace Start Script (runs on every Codespace start)
 # =============================================================================
-set -e
+set -Eeuo pipefail
 
 STATUS_FILE="/tmp/dhira-deploy-status.json"
 
@@ -47,9 +47,9 @@ write_status "start" "in_progress" "Codespace startup initiated"
 
 echo "=== Dhira Codespace Start ==="
 
-# Step 1: Configure git authentication
+# Step 1: Configure git authentication (repo is public, no auth needed)
 mark_step_in_progress "git_auth" "Configuring git authentication"
-if [ -n "$ADMIN_TOKEN" ]; then
+if [ -n "${ADMIN_TOKEN:-}" ]; then
   git config --global url."https://x-access-token:${ADMIN_TOKEN}@github.com/".insteadOf "https://github.com/"
   echo "Git authentication configured"
 else
@@ -70,30 +70,19 @@ NEW_SHA=$(git rev-parse HEAD)
 echo "New commit: $NEW_SHA"
 mark_step_done "git_pull" "Pulled latest code from GitHub"
 
-# Step 3: Install dependencies if code changed
-if [ "$CURRENT_SHA" != "$NEW_SHA" ]; then
-  echo "Code changed. Re-installing dependencies..."
-  mark_step_in_progress "npm_install" "Installing npm dependencies"
-  pnpm install --frozen-lockfile || pnpm install
-  echo "Dependencies updated"
-  mark_step_done "npm_install" "Dependencies installed"
-else
-  echo "No code changes detected, skipping npm install"
-  mark_step_done "npm_install" "Dependencies up to date"
-fi
+# Step 3: Install dependencies
+mark_step_in_progress "npm_install" "Installing npm dependencies"
+pnpm install --frozen-lockfile || pnpm install
+echo "Dependencies updated"
+mark_step_done "npm_install" "Dependencies installed"
 
-# Step 3b: Build TypeScript if dist doesn't exist
+# Step 4: Build TypeScript packages
 mark_step_in_progress "ts_build" "Building TypeScript packages"
-if [ ! -f "apps/dhira-backend/dist/index.js" ]; then
-  echo "Building TypeScript packages (dist not found)..."
-  pnpm run build
-  echo "TypeScript packages built"
-else
-  echo "TypeScript dist already exists, skipping build"
-fi
+pnpm run build
+echo "TypeScript packages built"
 mark_step_done "ts_build" "TypeScript packages built"
 
-# Step 4: Kill any existing backend process
+# Step 5: Kill any existing backend process
 if [ -f /tmp/dhira-backend.pid ]; then
   OLD_PID=$(cat /tmp/dhira-backend.pid)
   if kill -0 "$OLD_PID" 2>/dev/null; then
@@ -103,16 +92,16 @@ if [ -f /tmp/dhira-backend.pid ]; then
   fi
 fi
 
-# Step 5: Start the backend
-mark_step_in_progress "backend_start" "Starting Dhira backend"
-echo "Starting Dhira backend..."
-nohup PORT=8001 node apps/dhira-backend/dist/index.js >> /tmp/dhira-backend.log 2>&1 </dev/null &
+# Step 6: Start the backend on port 8001
+mark_step_in_progress "backend_start" "Starting Dhira backend on port 8001"
+echo "Starting Dhira backend on port 8001..."
+PORT=8001 nohup node apps/dhira-backend/dist/index.js >> /tmp/dhira-backend.log 2>&1 </dev/null &
 PID=$!
-echo $PID > /tmp/dhira-backend.pid
+echo "$PID" > /tmp/dhira-backend.pid
 disown $PID 2>/dev/null || true
 mark_step_done "backend_start" "Dhira backend started (PID: $PID)"
 
-# Step 6: Wait for backend to be ready
+# Step 7: Wait for backend to be ready
 mark_step_in_progress "health_check" "Waiting for backend to be ready"
 echo "Waiting for backend to be ready..."
 for i in $(seq 1 30); do

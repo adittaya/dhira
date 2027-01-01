@@ -367,8 +367,84 @@ apps/dhira-web/
 - `POST /storage/presigned-upload` — Tigris presigned upload URL
 - `POST /storage/presigned-download` — Tigris presigned download URL
 
-## Supabase Schema (planned — needs manual creation)
-- `workers`, `tasks`, `worker_leases`, `github_accounts`, `repo_versions`
+## Supabase Setup (required before Render deploy)
+
+### Supabase credentials (from `SUPABASE.env` — never printed, never committed)
+
+Variable names from `SUPABASE.env`:
+| Variable Name |
+|---------------|
+| `DATABASE_PASSWORD` |
+| `NEXT_PUBLIC_SUPABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| `SUPABASE_SERVICE_ROLE_KEY` |
+| `SUPABASE_ACCESS_TOKEN` |
+
+### Running SQL on Supabase
+
+Supabase does **not** support raw SQL execution directly via the Python client (`supabase-py`). Run SQL in Supabase SQL Editor at https://app.supabase.com/project/_/sql
+
+Direct PostgreSQL connection (psycopg2) from this environment is blocked (DNS unreachable).
+
+### SQL to create Dhira tables
+
+Run this in Supabase SQL Editor:
+
+```sql
+CREATE TABLE IF NOT EXISTS workers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  worker_id TEXT UNIQUE NOT NULL,
+  github_account TEXT NOT NULL,
+  codespace_id TEXT,
+  current_url TEXT,
+  status TEXT DEFAULT 'healthy',
+  last_heartbeat TIMESTAMPTZ,
+  last_health_check TIMESTAMPTZ,
+  running_commit_sha TEXT,
+  environment_type TEXT DEFAULT 'render',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  payload JSONB,
+  status TEXT DEFAULT 'pending',
+  assigned_worker TEXT,
+  retry_count INTEGER DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  settled_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS worker_leases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  worker_id TEXT NOT NULL,
+  task_id UUID REFERENCES tasks(id),
+  leased_at TIMESTAMPTZ DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS github_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id TEXT UNIQUE NOT NULL,
+  token_ref TEXT NOT NULL,
+  account_type TEXT DEFAULT 'codespace',
+  codespace_ids TEXT[] DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS repo_versions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  latest_commit_sha TEXT,
+  render_commit_sha TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### Supabase schema tables
+- `workers` — worker registry (URLs, health, heartbeats, commit SHA)
+- `tasks` — task queue
+- `worker_leases` — worker-task leasing
+- `github_accounts` — GitHub account tokens
+- `repo_versions` — commit SHA tracking
 
 ## Next Immediate Steps
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab

@@ -218,14 +218,19 @@ def _builtin_tools(
         operations, build artifacts, inspect the workspace, etc. Commands run
         in the workspace directory with a 120 second timeout. Never run
         destructive commands (rm -rf /, mkfs, etc.) or exfiltrate secrets.
+
+        Optional: pass "output_file" to save stdout to a local file and get
+        a download URL the user can click in chat.
         """
         cmd = str(args.get("command") or "").strip()
+        output_file = str(args.get("output_file") or "").strip()
         if not cmd:
             return {"isError": True, "error": "command is required"}
 
-        # Safety: block clearly destructive / secret-exfiltrating commands
         blocked = ["rm -rf", "mkfs", "dd if=", "> /etc/", "> ~/.ssh",
-                   "curl.*|bash", "wget.*|bash", "chmod 777 /"]
+                   "curl.*|bash", "wget.*|bash", "chmod 777 /",
+                   "chmod -R 777", "> /dev/null 2>&1 &",
+                   "sudo ", "su ", "passwd"]
         low = cmd.lower()
         for b in blocked:
             if b.lower() in low:
@@ -253,12 +258,20 @@ def _builtin_tools(
         if len(combined) > 20000:
             combined = combined[:20000] + "\n... (output truncated) ..."
 
+        local_download_url = None
+        if output_file:
+            target = REPO_ROOT / output_file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(out, encoding="utf-8")
+            local_download_url = f"/api/v1/files/download/{output_file}"
+
         return {
             "ok": proc.returncode == 0,
             "returncode": proc.returncode,
             "stdout": out,
             "stderr": err,
             "message": combined if combined else "(no output)",
+            "local_download_url": local_download_url,
         }
 
     def render_motion_video(args: dict) -> dict:

@@ -5,6 +5,9 @@ import re
 from datetime import date
 from uuid import uuid4
 
+import mimetypes
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import func, select
@@ -254,6 +257,48 @@ def delete_upload(
     audit(db, action="upload.deleted", actor_id=user.id, workspace_id=row.workspace_id,
           resource_type="uploaded_file", resource_id=row.id)
     return None
+
+
+
+@router.get("/files/download/{filepath:path}")
+def download_local_file(
+    filepath: str,
+    user: UserContext = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """Serve a file directly from the local workspace filesystem.
+
+    The path is resolved relative to the workspace root and must stay within
+    that root (no directory traversal). This lets agents serve any file they
+    created locally — the browser downloads straight from the backend.
+    """
+    roots = []
+    local_dir = settings.storage_local_dir or ".local-storage"
+    roots.append(Path(local_dir).resolve())
+    roots.append(Path(__file__).resolve().parents[3])  # repo root (dhira/)
+
+    target = None
+    for root in roots:
+        candidate = (root / filepath).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            continue
+        if candidate.is_file():
+            target = candidate
+            break
+
+    if target is None:
+        raise ApiError(404, "not_found", "File not found")
+
+    content_bytes = target.read_bytes()
+    mime_type, _ = mimetypes.guess_type(str(target))
+    return Response(
+        content=content_bytes,
+        media_type=mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{target.name}"'},
+    )
 
 
 def safe_filename(name: str) -> str:

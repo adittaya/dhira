@@ -397,6 +397,81 @@ apps/dhira-web/
 
 Both Codespaces are running the Dhira backend successfully and responding to health checks. The backend code deployed to both Codespace repos is working correctly.
 
+## Codespace Lifecycle Management (from guide.md)
+
+### Three-Token Security Model
+
+| Token Type | Stored As | Used By | Never Exposed To |
+|-----------|-----------|---------|------------------|
+| `GITHUB_ADMIN_TOKEN` | Codespace secret (GitHub UI) | `git pull` from private repo on Codespace start | Fleet Manager, logs, frontend |
+| Codespace built-in `GITHUB_TOKEN` | Auto-injected by GitHub (`ghu_*`) | Command gateway auth (`X-Github-Token`) | Fleet Manager, logs, frontend |
+| `GITHUB_TOKEN_N` (N=1,2,3) | Cloudflare Worker Secret | Fleet Manager GitHub API (create/manage Codespaces) | Frontend, Codespace runtime, Customer APIs |
+
+### Admin Account Rules (from guide.md)
+
+| Allowed | Not Allowed |
+|---------|-------------|
+| `git pull` from repository | Provisioning Codespaces |
+| Repository admin access | Deploying Codespaces |
+| Repository management | Being a deploy account |
+
+### Deploy Account Rules (from guide.md)
+
+| Allowed | Not Allowed |
+|---------|-------------|
+| Create/start/stop Codespaces | Being the admin account |
+| Push+triage to repository | Circumventing GitHub limits |
+| Repository access verification | Creating unnecessary Codespaces |
+
+### Codespace Auto-Update System (from guide.md)
+
+Every time a Codespace starts, `codespace-start.sh` should:
+
+1. **Configure git authentication** (if `GITHUB_ADMIN_TOKEN` set)
+2. **`git pull --ff-only`** from `adittaya/dhira`
+3. **Detect SHA change** (compare before/after)
+4. **If code changed**: Restart backend with new code
+5. **If no changes**: Skip start if backend already healthy
+
+### Port Forwarding Requirements (from guide.md)
+
+| Port | Service | Visibility | Purpose |
+|------|---------|------------|---------|
+| 3000 | Dhira Backend | Public | Main API endpoint |
+
+**Critical:** GitHub Codespaces only forwards ports explicitly listed in `forwardPorts`. Port visibility must be set manually:
+```bash
+gh codespace ports visibility <codespace-name> 3000:public
+```
+
+### Codespace Creation Steps (from guide.md)
+
+1. **Create dhira repo** under each Codespace account (POST `/user/repos`)
+2. **Push code** from `adittaya/dhira` to each account's `dhira` repo
+3. **Create Codespace** in each repo (POST `/repos/{owner}/{repo}/codespaces`)
+4. **Set `GITHUB_ADMIN_TOKEN`** as Codespace secret in GitHub UI for `git pull`
+5. **Set port 3000 to public** visibility on each Codespace
+6. **Codespace self-registers** with Render via `POST /worker/register`
+
+### Session Management (from guide.md)
+
+Codespace should register with Fleet Manager (Render):
+
+1. **Fleet Manager** creates challenge: `POST /worker/register`
+2. **Codespace** registers: `POST /worker/register` (URL, token, commit SHA)
+3. **Fleet Manager** verifies and stores worker URL in Supabase
+4. **Cloudflare frontend** queries `GET /worker/select` → gets healthy worker URL
+5. **On Codespace restart**: Re-register with new URL
+
+### Security Rules (from guide.md)
+
+- **Never print** environment variable values to console or logs
+- **Never commit** `.env` files or real credentials to git
+- **Never expose** tokens in error responses
+- **Always use** secure env loading, not `echo` or `cat` for values
+- **Rotate** tokens regularly via GitHub UI
+- Admin account cannot deploy Codespaces — only deploy accounts can
+
 ## Supabase Setup (required before Render deploy)
 
 ### Supabase credentials (from `SUPABASE.env` — never printed, never committed)

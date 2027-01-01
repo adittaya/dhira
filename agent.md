@@ -286,51 +286,29 @@ Backend-only service (no frontend on Render):
 
 ## Frontend (apps/dhira-web)
 
-Built on DeepSeek Harness web app patterns (Vite + React + React Router), rebranded from DeepSeek Harness to Dhira.
+Simple Dhira-branded HTML/JS frontend connecting to the Dhira backend API.
+Login/Google OAuth deferred — will be added later (easiest phase).
 
 ### Frontend structure
 ```
 apps/dhira-web/
-├── package.json              # Vite + React + React Router
-├── vite.config.ts            # Vite config with API proxy
-├── tsconfig.json             # TypeScript config
-├── index.html                # Entry HTML with Dhira branding
-├── .env.example              # Frontend env placeholders (committed)
-├── public/
-│   └── favicon.svg           # Dhira favicon
-└── src/
-    ├── main.tsx              # React entry with Dhira branding CSS vars
-    ├── App.tsx               # Routing with protected routes
-    ├── index.css             # Dhira-branded styles (slate + cyan palette)
-    ├── config/
-    │   └── branding.ts       # Dhira brand config (colors, fonts, spacing)
-    ├── lib/
-    │   ├── api.ts            # Backend API client (all Dhira endpoints)
-    │   └── auth.ts           # Google Sign-In helpers, session management
-    ├── components/
-    │   ├── Navbar.tsx        # Top nav with Dhira branding, logout
-    │   └── GoogleLoginButton.tsx  # Google Identity Services SDK button
-    └── pages/
-        ├── Login.tsx         # Google login page (client-side SDK)
-        ├── Dashboard.tsx     # Worker health overview & stats
-        ├── Workers.tsx       # Worker list table
-        ├── Storage.tsx       # Tigris presigned upload/download URLs
-        └── Settings.tsx      # Config & security info
+├── src/
+│   ├── index.html    # Dhira-branded HTML (Dashboard, Workers, Storage, Settings)
+│   ├── style.css     # Dhira styles (slate #0f172a + cyan #06b6d4)
+│   └── app.js        # Frontend logic: fetch /health, /worker/list, /storage/presigned-*
 ```
 
-### Google OAuth security
-- `GOOGLE_CLIENT_ID` (public) — exposed via `VITE_GOOGLE_CLIENT_ID` for Google Sign-In SDK
-- `GOOGLE_CLIENT_SECRET` — **Cloudflare only**, never in frontend, Render, or Codespaces
-- Token exchange happens via Cloudflare auth proxy (`/auth/google/verify`)
-
 ### Frontend routes
-| Route | Component | Auth required |
-|-------|-----------|---------------|
-| `/login` | Login | No |
-| `/` | Dashboard | Yes |
-| `/workers` | Workers | Yes |
-| `/storage` | Storage | Yes |
-| `/settings` | Settings | Yes |
+| Route | Purpose | Auth required |
+|-------|---------|---------------|
+| `/` | Dashboard — backend health overview | No |
+| `#workers` | Workers — registered worker list | No |
+| `#storage` | Storage — Tigris presigned upload/download URLs | No |
+| `#settings` | Settings — config & security info | No |
+
+### Google OAuth (deferred)
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — Cloudflare ONLY, never in Render or Codespaces
+- Login page to be added in a later phase (user decision: implement at end of project)
 
 ## Implementation Stages
 
@@ -340,7 +318,7 @@ apps/dhira-web/
 | Stage 2 — Architecture plan | ✅ Complete |
 | Stage 3 — Implement | ✅ Complete (all plugins built) |
 | Stage 4 — Configuration | ✅ Complete (.env.example, render.yaml, devcontainer, frontend) |
-| Stage 5 — Testing | ⏳ Supabase tables created ✅ | Codespace repos created ✅ | Codespaces created ✅ | Health tested ✅ | Render deploy pending |
+| Stage 5 — Testing | ⏳ Supabase tables created ✅ | Codespace repos created ✅ | Codespaces created ✅ | Health tested ✅ | Build succeeds locally ✅ | Code pushed to GitHub ✅ | Render deploy pending |
 | Stage 6 — Documentation | ⏳ Pending |
 
 ## API Endpoints (implemented)
@@ -757,15 +735,17 @@ Codespace Backend
 
 
 ## Next Immediate Steps
-1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
-2. Supabase tables created ✅
-3. Tigris bucket `dhira-bucket` created ✅
-4. Codespace repos created ✅ (rotarota990/dhira, ritamgaming829-spec/dhira)
-5. Codespaces created ✅ (IDs: 56111723, 56111724)
-6. Get each Codespace URL from GitHub Codespaces dashboard or API
-7. Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars (optional — Cloudflare can query Render's `GET /worker/select` instead)
-8. Manual Deploy latest commit on Render
-9. Verify `https://dhira-cr7u.onrender.com/health`
-10. Configure Cloudflare auth proxy for Google OAuth
-11. Test health endpoint and worker registration
-12. Document remaining manual configuration requirements
+
+1. **Set all `sync: false` env vars in Render Dashboard → Environment tab** (Supabase, Tigris, GitHub, Render access tokens from respective `.env` files)
+2. **Manual Deploy latest commit on Render** (`https://dhira-cr7u.onrender.com`)
+3. **Verify** `https://dhira-cr7u.onrender.com/health`
+4. **Get Codespace URLs** from GitHub Codespaces dashboard/API
+5. **Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars** (optional — Cloudflare can query Render's `GET /worker/select` instead)
+6. **Configure Cloudflare auth proxy for Google OAuth** (deferred — login implemented later)
+7. **Test health endpoint and worker registration end-to-end**
+8. **Document remaining manual configuration requirements**
+
+### Deferred (login/Google OAuth)
+- User decision: implement login page at end of project
+- DeepSeek Harness full web UI integration planned but not yet implemented (requires building full DeepSeek Harness monorepo with pnpm)
+- Current frontend is simple HTML/JS connecting to Dhira backend API

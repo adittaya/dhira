@@ -646,13 +646,107 @@ When a Codespace restarts and gets a new URL:
 
 ## Debugging Codespace Issues
 
-If the backend isn't starting:
+### Current Status (Codespace Backend Not Running)
+
+Both Codespaces are `Available` but backend is NOT running on port 8001:
+- `https://dhira-codespace-1-9prgv47r79gf995w.github.dev:8001/health` → Connection timed out
+- `https://dhira-codespace-2-77xw7q6vggxw2x956.github.dev:8001/health` → Connection timed out
+- Both return plain text "healthy" on default port 443 (NOT our backend JSON)
+
+**Root Cause Hypothesis:** The `codespace-start.sh` script is not executing inside Codespaces, OR `dist/index.js` doesn't exist inside the Codespace workspace.
+
+### Debugging Steps (when SSH is available)
 
 1. **SSH into Codespace:** `gh codespace ssh -c <codespace-name>`
-2. **Check backend log:** `tail -30 /tmp/dhira-backend.log`
-3. **Check deploy status:** `cat /tmp/dhira-deploy-status.json`
+2. **Check deploy status:** `cat /tmp/dhira-deploy-status.json`
+3. **Check backend log:** `tail -30 /tmp/dhira-backend.log`
 4. **Check running processes:** `ps aux | grep node`
 5. **Check port visibility:** `gh codespace ports -c <codespace-name>`
+6. **Verify port 8001 forwarded:** `curl https://<codespace>.github.dev:8001/health`
+
+### Diagnostic Commands to Run Inside Codespace
+
+```bash
+# 1. Check where we are
+pwd
+ls -la
+
+# 2. Check devcontainer.json
+cat .devcontainer/devcontainer.json 2>/dev/null || echo "MISSING devcontainer.json"
+
+# 3. Check backend build output
+ls -la apps/dhira-backend/dist/index.js 2>/dev/null || echo "MISSING dist/index.js"
+ls -la apps/dhira-backend/dist/ 2>/dev/null || echo "dist folder missing"
+
+# 4. Check if anything on 8001
+ss -tlnp | grep 8001 || echo "NOTHING on port 8001"
+ss -tlnp
+
+# 5. Check codespace-start.sh exists
+ls -la .devcontainer/codespace-start.sh 2>/dev/null || echo "MISSING codespace-start.sh"
+
+# 6. Check env vars
+echo "API_PORT=$API_PORT"
+echo "ENVIRONMENT_TYPE=$ENVIRONMENT_TYPE"
+
+# 7. Check health
+curl -s -i http://localhost:8001/health 2>&1 | head -10
+
+# 8. Check node/npm
+which node && node --version
+which pnpm && pnpm --version
+```
+
+### Fix Script to Run Inside Codespace
+
+```bash
+#!/usr/bin/env bash
+set -e
+
+echo "=== Fixing Dhira Backend on Codespace ==="
+cd /workspaces/dhira
+
+# Build if dist missing
+if [[ ! -f "apps/dhira-backend/dist/index.js" ]]; then
+  echo "Backend dist not found. Building..."
+  pnpm install 2>&1 | tail -5
+  pnpm run build 2>&1 | tail -10
+fi
+
+# Verify entry point
+if [[ ! -f "apps/dhira-backend/dist/index.js" ]]; then
+  echo "ERROR: dist/index.js still missing after build"
+  exit 1
+fi
+echo "Backend entry point found"
+
+# Set port
+export API_PORT=8001
+
+# Kill stale process
+pkill -f "node apps/dhira-backend/dist/index.js" 2>/dev/null || true
+pkill -f "dist/index.js" 2>/dev/null || true
+sleep 1
+
+# Start backend
+echo "Starting backend on port 8001..."
+nohup node apps/dhira-backend/dist/index.js > /tmp/dhira-backend.log 2>&1 &
+BACKEND_PID=$!
+echo $BACKEND_PID > /tmp/dhira-backend.pid
+
+# Wait and test
+sleep 5
+echo "=== Testing /health ==="
+curl -s -i http://localhost:8001/health 2>&1
+echo ""
+echo "=== Process check ==="
+ss -tlnp | grep 8001
+```
+
+---
+
+## Deferred (login/Google OAuth)
+
 
 ---
 

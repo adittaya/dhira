@@ -17,4 +17,8 @@ echo "Installing npm dependencies..."
 cd /workspaces/dhira
 pnpm install --frozen-lockfile
 
+# Build TypeScript packages
+echo "Building TypeScript packages..."
+pnpm run build
+
 echo "=== Dhira Codespace Setup Complete ==="

@@ -5,7 +5,7 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
-import { createClient } from '@supabase/supabase-js'
+import { createSupabaseAdminClient } from '@dhira/dsh-shared'
 import type { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import {
   type WorkerHeartbeat,
@@ -61,19 +61,6 @@ export interface HealthResponse {
   readonly timestamp: number
 }
 
-/** Run a promise with a timeout. Rejects if it takes too long. */
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined = undefined
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms)
-  })
-  try {
-    return await Promise.race([promise, timeout])
-  } finally {
-    if (timer) clearTimeout(timer)
-  }
-}
-
 /** Cordis service for health monitoring. */
 export class HealthMonitor extends Service {
   static readonly unit = 'healthMonitor'
@@ -88,6 +75,7 @@ export class HealthMonitor extends Service {
   private readonly supabaseServiceRoleKey?: string
   private readonly tigrisEndpoint?: string
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  private dependencyCheckInFlight = false
   private ready = false
   private services: Record<string, 'connected' | 'disconnected' | 'unknown'> = {
     supabase: 'unknown',
@@ -108,63 +96,72 @@ export class HealthMonitor extends Service {
   }
 
   override async [ServiceInit](): Promise<void> {
-    // Check dependencies before declaring ready (with timeouts to avoid hanging)
+    // Start the HTTP server without waiting for external services.
+    // Render gates traffic on /health/ready; /health/live remains process-only.
     this.services = {
-      supabase: 'unknown',
-      tigris: 'unknown',
+      supabase: this.supabaseUrl && this.supabaseServiceRoleKey ? 'unknown' : 'disconnected',
+      tigris: this.tigrisEndpoint ? 'unknown' : 'disconnected',
     }
+    this.ready = false
+    this.heartbeatTimer = setInterval(() => {
+      void this.checkDependencies()
+    }, this.heartbeatIntervalMs)
 
-    let allReady = true
-
-    // Check Supabase connectivity (10s timeout)
-    if (this.supabaseUrl && this.supabaseServiceRoleKey) {
-      const supabaseUrl = this.supabaseUrl
-      const supabaseKey = this.supabaseServiceRoleKey
-      try {
-        const check = (async () => {
-          const supabase = createClient(supabaseUrl, supabaseKey)
-          const { error } = await supabase.from('workers').select('count', { head: true })
-          if (error) {
-            throw new Error(error.message)
-          }
-        })()
-        await withTimeout(check, 10000)
-        this.services.supabase = 'connected'
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error)
-        console.warn(`dhira-health-monitor: Supabase check error: ${msg}`)
-        this.services.supabase = 'disconnected'
-        allReady = false
-      }
-    }
-
-    // Check Tigris endpoint reachability (10s timeout)
-    if (this.tigrisEndpoint) {
-      try {
-        await withTimeout(
-          fetch(this.tigrisEndpoint, { method: 'HEAD' }),
-          10000,
-        )
-        this.services.tigris = 'connected'
-      } catch (error) {
-        console.warn(
-          `dhira-health-monitor: Tigris check error: ${error instanceof Error ? error.message : String(error)}`,
-        )
-        this.services.tigris = 'disconnected'
-        allReady = false
-      }
-    }
-
-    this.ready = allReady
-    this.heartbeatTimer = setInterval(
-      () => void this.sendHeartbeat(),
-      this.heartbeatIntervalMs,
-    )
-    // Send initial heartbeat immediately
-    void this.sendHeartbeat()
+    void this.checkDependencies()
     this.ctx.logger.info(
-      `dhira-health-monitor: initialized (worker=${this.workerId}, env=${this.environmentType}, ready=${this.ready})`,
+      `dhira-health-monitor: initialized (worker=${this.workerId}, env=${this.environmentType}); dependency checks running asynchronously`,
     )
+  }
+
+  /** Check required dependencies concurrently with bounded network timeouts. */
+  private async checkDependencies(): Promise<void> {
+    if (this.dependencyCheckInFlight) return
+    this.dependencyCheckInFlight = true
+
+    try {
+      const [supabaseStatus, tigrisStatus] = await Promise.all([
+        (async (): Promise<'connected' | 'disconnected'> => {
+          if (!this.supabaseUrl || !this.supabaseServiceRoleKey) return 'disconnected'
+          try {
+            const supabase = createSupabaseAdminClient(this.supabaseUrl, this.supabaseServiceRoleKey)
+            const { error } = await supabase.from('workers').select('count', { head: true })
+            if (error) {
+              this.ctx.logger.warn(`dhira-health-monitor: Supabase check failed: ${error.message}`)
+              return 'disconnected'
+            }
+            return 'connected'
+          } catch (error) {
+            this.ctx.logger.warn(
+              `dhira-health-monitor: Supabase check error: ${error instanceof Error ? error.message : String(error)}`,
+            )
+            return 'disconnected'
+          }
+        })(),
+        (async (): Promise<'connected' | 'disconnected'> => {
+          if (!this.tigrisEndpoint) return 'disconnected'
+          try {
+            const response = await fetch(this.tigrisEndpoint, {
+              method: 'HEAD',
+              signal: AbortSignal.timeout(5000),
+            })
+            return response.ok || response.status === 401 || response.status === 403
+              ? 'connected'
+              : 'disconnected'
+          } catch (error) {
+            this.ctx.logger.warn(
+              `dhira-health-monitor: Tigris check error: ${error instanceof Error ? error.message : String(error)}`,
+            )
+            return 'disconnected'
+          }
+        })(),
+      ])
+
+      this.services = { supabase: supabaseStatus, tigris: tigrisStatus }
+      this.ready = supabaseStatus === 'connected' && tigrisStatus === 'connected'
+      if (this.ready) void this.sendHeartbeat()
+    } finally {
+      this.dependencyCheckInFlight = false
+    }
   }
 
   override async [ServiceDispose](): Promise<void> {

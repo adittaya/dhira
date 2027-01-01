@@ -546,11 +546,55 @@ CREATE TABLE IF NOT EXISTS repo_versions (
 | Created | Jan 1, 2027 |
 | Status | Active |
 
+### Codespace URLs — Dynamic Backend URLs (Critical Architecture)
+
+**Codespace URLs are dynamic** — they change every time a Codespace is restarted or recreated. Each Codespace URL serves as a backend endpoint that the Cloudflare frontend calls directly.
+
+#### Relationship: Render → Codespace → Cloudflare Frontend
+
+```
+Render (GITHUB_ADMIN_TOKEN)
+    → GitHub API → Creates/manages Codespaces
+    → Each Codespace gets a dynamic URL (e.g., https://codespace-1-xxxxxx.github.dev)
+    → These URLs are synced to Cloudflare frontend env vars
+    → Cloudflare frontend calls Codespace URLs as backend endpoints
+```
+
+#### Variables Flow
+
+| Source | Variable | Destination |
+|--------|----------|-------------|
+| `render_access_token.env` | `RENDER_ACCESS_TOKEN` | Render Dashboard |
+| `GITHUB_AND_CODESPACE.env` | `GITHUB_ADMIN_TOKEN` | Render Dashboard |
+| `TIGRIS_STORAGE.env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Tigris CLI → Render |
+| Render | `CODESPACE_1_URL`, `CODESPACE_2_URL`, ... | Cloudflare `CODESPACE_1_BACKEND_URL`, `CODESPACE_2_BACKEND_URL`, ... |
+
+#### Production Rule: One Codespace Per Account
+
+1. **Testing**: Create unlimited Codespaces per account for testing
+2. **Production**: Finalize only **ONE Codespace per GitHub account**
+3. **Cleanup**: Delete all unused Codespaces to avoid URL sprawl
+4. **URL Changes**: When a Codespace URL changes, update the corresponding `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars
+
+#### Cloudflare Frontend Env Vars
+
+| Variable | Purpose |
+|----------|---------|
+| `CODESPACE_1_BACKEND_URL` | Backend URL for Codespace 1 |
+| `CODESPACE_2_BACKEND_URL` | Backend URL for Codespace 2 |
+| `CODESPACE_N_BACKEND_URL` | Backend URL for Codespace N |
+| `BACKEND_URL_SELECTION_STRATEGY` | `round-robin` \| `least-loaded` \| `first-healthy` |
+
+**All these variables live in Cloudflare ONLY** — never in Render or Codespaces.
+
 ## Next Immediate Steps
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
 2. Supabase tables created ✅
-3. Manual Deploy latest commit on Render
-4. Verify `https://dhira-cr7u.onrender.com/health`
-5. Configure Cloudflare auth proxy for Google OAuth
-6. Test health endpoint and worker registration
-7. Document remaining manual configuration requirements
+3. Tigris bucket `dhira-bucket` created ✅
+4. Manual Deploy latest commit on Render
+5. Verify `https://dhira-cr7u.onrender.com/health`
+6. Get each Codespace URL from GitHub Codespaces dashboard
+7. Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars
+8. Configure Cloudflare auth proxy for Google OAuth
+9. Test health endpoint and worker registration
+10. Document remaining manual configuration requirements

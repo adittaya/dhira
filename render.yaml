@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: dhira-backend
+    env: node
+    buildCommand: |
+      cd /tmp/opencode/dhira-build && pnpm install && pnpm run build
+    startCommand: node dist/index.js
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: APP_ENV
+        value: production
+      - key: ENVIRONMENT_TYPE
+        value: render
+      - key: PORT
+        value: 10000
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: TIGRIS_ENDPOINT
+        sync: false
+      - key: TIGRIS_ACCESS_KEY_ID
+        sync: false
+        fromServer: TIGRIS_ACCESS_KEY_ID
+      - key: TIGRIS_SECRET_ACCESS_KEY
+        sync: false
+      - key: TIGRIS_BUCKET
+        sync: false
+      - key: GITHUB_ADMIN_TOKEN
+        sync: false
+      - key: GITHUB_REPOSITORY_OWNER
+        value: adittaya
+      - key: GITHUB_REPOSITORY_NAME
+        value: dhira
+      - key: GITHUB_CODESPACE_TOKEN_1
+        sync: false
+      - key: GITHUB_CODESPACE_TOKEN_2
+        sync: false
+      - key: GITHUB_CODESPACE_TOKEN_3
+        sync: false
+      - key: WORKER_HEARTBEAT_EXPIRY_MS
+        value: 180000
+      - key: WORKER_HEALTH_CHECK_INTERVAL_MS
+        value: 30000
+      - key: TRAFFIC_SELECTION_STRATEGY
+        value: render-first
+      - key: PREFER_CODESPACES
+        value: true
+    healthCheckPath: /health
+    autoDeploy: false

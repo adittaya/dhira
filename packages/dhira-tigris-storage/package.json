@@ -1,0 +1,26 @@
+{
+  "name": "@dhira/dsh-tigris-storage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "dev": "tsx watch"
+  },
+  "dependencies": {
+    "@dhira/dsh-shared": "workspace:*",
+    "@dhira/dsh-cordis": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}

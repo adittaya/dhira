@@ -1,0 +1,410 @@
+#!/usr/bin/env node
+/**
+ * Dhira backend application entry point.
+ * Runs on Render and GitHub Codespaces with the same codebase.
+ * Uses Cordis plugin system (DeepSeek Harness patterns).
+ * @module @dhira/dsh-backend
+ */
+
+import { createServer } from 'node:http'
+import { Context, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import {
+  validateSupabaseEnv,
+  validateTigrisEnv,
+  type WorkerRegistryConfig,
+  type TrafficRouterConfig,
+  EnvironmentType,
+  workerId,
+  githubAccountId,
+  commitSha,
+  workerUrl,
+} from '@dhira/dsh-shared'
+import { WorkerRegistry, type WorkerRegistryOptions } from '@dhira/dsh-worker-registry'
+import { HealthMonitor, type HealthMonitorOptions } from '@dhira/dsh-health-monitor'
+import { CodespaceManager, type CodespaceManagerOptions } from '@dhira/dsh-codespace-manager'
+import { TrafficRouter, type TrafficRouterOptions } from '@dhira/dsh-traffic-router'
+import { TigrisStorage, type TigrisStorageOptions } from '@dhira/dsh-tigris-storage'
+
+/** Determine environment type from env. */
+function getEnvironmentType(): EnvironmentType {
+  const env = process.env.ENVIRONMENT_TYPE
+  if (env === 'render') return 'render'
+  if (env === 'codespace') return 'codespace'
+  // Default: if running on Render (RENDER env var), treat as render
+  if (process.env.RENDER) return 'render'
+  // Default: if running in Codespace, treat as codespace
+  if (process.env.CODESPACES) return 'codespace'
+  return 'render'
+}
+
+/** Get running commit SHA from env. */
+function getRunningCommitSha(): string {
+  return (
+    process.env.RUNNING_COMMIT_SHA ||
+    process.env.GITHUB_SHA ||
+    process.env.RENDER_GIT_COMMIT ||
+    'unknown'
+  )
+}
+
+/** Get worker id from env or generate one. */
+function getWorkerId(): string {
+  return (
+    process.env.WORKER_ID ||
+    process.env.CODESPACE_NAME ||
+    `dhira-${process.env.HOSTNAME ?? 'unknown'}-${Date.now()}`
+  )
+}
+
+/** Get current URL from env. */
+function getCurrentUrl(): string {
+  return (
+    process.env.CURRENT_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    `http://localhost:${process.env.PORT ?? 3000}`
+  )
+}
+
+/** Parse Codespace account tokens from env vars. */
+function parseCodespaceAccounts(): Array<{
+  accountId: string
+  token: string
+  githubUsername: string
+}> {
+  const accounts: Array<{ accountId: string; token: string; githubUsername: string }> = []
+  let index = 1
+  while (true) {
+    const token = process.env[`GITHUB_CODESPACE_TOKEN_${index}`]
+    if (!token) break
+    const username = process.env[`GITHUB_CODESPACE_USERNAME_${index}`] || `codespace-${index}`
+    accounts.push({ accountId: `codespace-${index}`, token, githubUsername: username })
+    index++
+    if (index > 100) break // safety cap
+  }
+  return accounts
+}
+
+/** Parse admin GitHub token. */
+function getAdminToken(): string | null {
+  return process.env.GITHUB_ADMIN_TOKEN ?? null
+}
+
+/** Parse repository info. */
+function getRepositoryConfig(): { owner: string; name: string } | null {
+  const owner = process.env.GITHUB_REPOSITORY_OWNER
+  const name = process.env.GITHUB_REPOSITORY_NAME
+  if (!owner || !name) return null
+  return { owner, name }
+}
+
+/** Build the Cordis context with all Dhira plugins registered. */
+async function buildContext(): Promise<Context> {
+  const ctx = new Context()
+
+  // Validate required env vars
+  validateSupabaseEnv(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_ANON_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  )
+  validateTigrisEnv(
+    process.env.TIGRIS_ENDPOINT,
+    process.env.TIGRIS_ACCESS_KEY_ID,
+    process.env.TIGRIS_SECRET_ACCESS_KEY,
+    process.env.TIGRIS_BUCKET,
+  )
+
+  const environmentType = getEnvironmentType()
+  const workerIdValue = getWorkerId()
+  const runningCommitSha = getRunningCommitSha()
+  const currentUrl = getCurrentUrl()
+  const isRender = environmentType === 'render'
+  const adminToken = getAdminToken()
+  const repoConfig = getRepositoryConfig()
+  const codespaceAccounts = parseCodespaceAccounts()
+
+  // Worker registry config
+  const workerRegistryConfig: WorkerRegistryConfig = {
+    supabaseUrl: process.env.SUPABASE_URL!,
+    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    heartbeatExpiryMs: parseInt(process.env.WORKER_HEARTBEAT_EXPIRY_MS ?? '180000', 10), // 3 min
+    healthCheckIntervalMs: parseInt(process.env.WORKER_HEALTH_CHECK_INTERVAL_MS ?? '30000', 10), // 30s
+    leaseDurationMs: parseInt(process.env.WORKER_LEASE_DURATION_MS ?? '300000', 10), // 5 min
+  }
+
+  // Authorized worker ids (prevents unauthorized registration)
+  const authorizedWorkerIds = new Set<string>()
+  // Add Render worker id as authorized
+  authorizedWorkerIds.add(workerIdValue)
+  // Add all codespace worker ids
+  for (const acc of codespaceAccounts) {
+    authorizedWorkerIds.add(`codespace-${acc.accountId}`)
+  }
+
+  // Create and register WorkerRegistry
+  const workerRegistry = new WorkerRegistry(ctx, {
+    config: workerRegistryConfig,
+    authorizedWorkerIds,
+  })
+  ctx.provide('workerRegistry', workerRegistry)
+
+  // Create and register HealthMonitor
+  const healthMonitorOptions: HealthMonitorOptions = {
+    workerId: workerIdValue,
+    environmentType,
+    runningCommitSha,
+    currentUrl,
+    heartbeatIntervalMs: parseInt(process.env.HEARTBEAT_INTERVAL_MS ?? '30000', 10),
+    workerRegistry,
+  }
+  const healthMonitor = new HealthMonitor(ctx, healthMonitorOptions)
+  ctx.provide('healthMonitor', healthMonitor)
+
+  // Create and register CodespaceManager
+  const codespaceManagerOptions: CodespaceManagerOptions = {
+    adminToken,
+    repositoryOwner: repoConfig?.owner ?? 'unknown',
+    repositoryName: repoConfig?.name ?? 'unknown',
+    codespaceAccounts: codespaceAccounts.map(acc => ({
+      accountId: acc.accountId,
+      token: acc.token,
+      githubUsername: acc.githubUsername,
+    })),
+    workerRegistry,
+    isRender,
+  }
+  const codespaceManager = new CodespaceManager(ctx, codespaceManagerOptions)
+  ctx.provide('codespaceManager', codespaceManager)
+
+  // Create and register TrafficRouter
+  const trafficRouterConfig: TrafficRouterConfig = {
+    renderWorkerId: workerId(workerIdValue),
+    selectionStrategy: (process.env.TRAFFIC_SELECTION_STRATEGY as
+      | 'round-robin' | 'least-loaded' | 'render-first') ?? 'render-first',
+    preferCodespaces: process.env.PREFER_CODESPACES !== 'false',
+  }
+  const trafficRouterOptions: TrafficRouterOptions = {
+    workerRegistry,
+    config: trafficRouterConfig,
+  }
+  const trafficRouter = new TrafficRouter(ctx, trafficRouterOptions)
+  ctx.provide('trafficRouter', trafficRouter)
+
+  // Create and register TigrisStorage
+  const tigrisConfig = {
+    endpoint: process.env.TIGRIS_ENDPOINT!,
+    accessKeyId: process.env.TIGRIS_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.TIGRIS_SECRET_ACCESS_KEY!,
+    bucket: process.env.TIGRIS_BUCKET!,
+    presignedUrlExpirySeconds: parseInt(process.env.TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS ?? '900', 10),
+  }
+  const tigrisStorageOptions: TigrisStorageOptions = { config: tigrisConfig }
+  const tigrisStorage = new TigrisStorage(ctx, tigrisStorageOptions)
+  ctx.provide('tigrisStorage', tigrisStorage)
+
+  // Initialize all services
+  await workerRegistry[ServiceInit]()
+  await healthMonitor[ServiceInit]()
+  await codespaceManager[ServiceInit]()
+  await trafficRouter[ServiceInit]()
+  await tigrisStorage[ServiceInit]()
+
+  // Register worker with the registry (self-registration)
+  const registration = {
+    workerId: workerId(workerIdValue),
+    githubAccountId: githubAccountId(
+      isRender ? 'render-admin' : `codespace-${codespaceAccounts[0]?.accountId ?? 'unknown'}`,
+    ),
+    codespaceId: isRender ? null : process.env.CODESPACE_NAME ?? null,
+    environmentType,
+    currentUrl: workerUrl(currentUrl),
+    runningCommitSha: commitSha(runningCommitSha),
+  }
+  await workerRegistry.registerWorker(registration)
+  ctx.logger.info(
+    `Dhira backend started: worker=${workerIdValue}, env=${environmentType}, url=${currentUrl}`,
+  )
+
+  // If Render, start all Codespaces
+  if (isRender && adminToken && repoConfig) {
+    void codespaceManager.startAllCodespaces().then(results => {
+      for (const result of results) {
+        if (result.error) {
+          ctx.logger.error(
+            `Dhira: failed to start Codespace ${result.codespaceId}: ${result.error}`,
+          )
+        } else {
+          ctx.logger.info(
+            `Dhira: Codespace ${result.codespaceId} ${result.status} (account ${result.accountId})`,
+          )
+        }
+      }
+    }).catch(error => {
+      ctx.logger.error('Dhira: failed to start Codespaces', error)
+    })
+  }
+
+  return ctx
+}
+
+/** Create an HTTP server with Dhira routes. */
+function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
+  const workerRegistry = ctx.get('workerRegistry')
+  const healthMonitor = ctx.get('healthMonitor')
+  const trafficRouter = ctx.get('trafficRouter')
+  const codespaceManager = ctx.get('codespaceManager')
+  const tigrisStorage = ctx.get('tigrisStorage')
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://localhost:${process.env.PORT ?? 3000}`)
+    const pathname = url.pathname
+
+    // Set CORS headers
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+
+    res.setHeader('Content-Type', 'application/json')
+
+    try {
+      // Health endpoint
+      if (pathname === '/health' && req.method === 'GET') {
+        const health = healthMonitor.getHealth()
+        res.writeHead(200)
+        res.end(JSON.stringify(health))
+        return
+      }
+
+      // Worker registration endpoint (called by Codespaces)
+      if (pathname === '/worker/register' && req.method === 'POST') {
+        const body = await readBody(req)
+        const registration = JSON.parse(body)
+        const record = await workerRegistry.registerWorker(registration)
+        res.writeHead(200)
+        res.end(JSON.stringify({ ok: true, worker: record }))
+        return
+      }
+
+      // Worker heartbeat endpoint
+      if (pathname === '/worker/heartbeat' && req.method === 'POST') {
+        const body = await readBody(req)
+        const heartbeat = JSON.parse(body)
+        await workerRegistry.recordHeartbeat(heartbeat)
+        res.writeHead(200)
+        res.end(JSON.stringify({ ok: true }))
+        return
+      }
+
+      // List workers (Render only)
+      if (pathname === '/worker/list' && req.method === 'GET') {
+        const workers = await workerRegistry.listWorkers()
+        res.writeHead(200)
+        res.end(JSON.stringify({ workers }))
+        return
+      }
+
+      // Select worker for traffic routing
+      if (pathname === '/worker/select' && req.method === 'GET') {
+        const selection = await trafficRouter.selectWorker()
+        if (!selection) {
+          res.writeHead(503)
+          res.end(JSON.stringify({ error: 'no healthy workers available' }))
+          return
+        }
+        res.writeHead(200)
+        res.end(JSON.stringify(selection))
+        return
+      }
+
+      // Start Codespaces (Render only)
+      if (pathname === '/codespaces/start' && req.method === 'POST') {
+        const results = await codespaceManager.startAllCodespaces()
+        res.writeHead(200)
+        res.end(JSON.stringify({ results }))
+        return
+      }
+
+      // Tigris presigned upload URL
+      if (pathname === '/storage/presigned-upload' && req.method === 'POST') {
+        const body = await readBody(req)
+        const { objectKey, contentType } = JSON.parse(body)
+        const result = tigrisStorage.getPresignedUploadUrl(objectKey, contentType)
+        res.writeHead(200)
+        res.end(JSON.stringify(result))
+        return
+      }
+
+      // Tigris presigned download URL
+      if (pathname === '/storage/presigned-download' && req.method === 'POST') {
+        const body = await readBody(req)
+        const { objectKey } = JSON.parse(body)
+        const result = tigrisStorage.getPresignedDownloadUrl(objectKey)
+        res.writeHead(200)
+        res.end(JSON.stringify(result))
+        return
+      }
+
+      // 404
+      res.writeHead(404)
+      res.end(JSON.stringify({ error: 'not found' }))
+    } catch (error) {
+      ctx.logger.error(`Dhira: request error for ${pathname}`, error)
+      res.writeHead(500)
+      res.end(JSON.stringify({
+        error: error instanceof Error ? error.message : String(error),
+      }))
+    }
+  })
+
+  return server
+}
+
+/** Read request body as string. */
+function readBody(req: import('node:http').IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+
+/** Main startup. */
+async function main(): Promise<void> {
+  const port = parseInt(process.env.PORT ?? '3000', 10)
+  const host = process.env.HOST ?? '127.0.0.1'
+
+  const ctx = await buildContext()
+  const server = createDhiraServer(ctx)
+
+  server.listen(port, host, () => {
+    console.log(`Dhira backend listening on http://${host}:${port}`)
+    console.log(`Environment: ${getEnvironmentType()}`)
+    console.log(`Worker: ${getWorkerId()}`)
+  })
+
+  // Graceful shutdown
+  const shutdown = async (signal: string): Promise<void> => {
+    console.log(`Dhira: received ${signal}, shutting down...`)
+    server.close(() => {
+      console.log('Dhira: HTTP server closed')
+      process.exit(0)
+    })
+    // Force exit after 10 seconds
+    setTimeout(() => process.exit(1), 10000)
+  }
+
+  process.on('SIGTERM', () => void shutdown('SIGTERM'))
+  process.on('SIGINT', () => void shutdown('SIGINT'))
+}
+
+main().catch(error => {
+  console.error('Dhira: fatal startup error', error)
+  process.exit(1)
+})

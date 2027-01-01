@@ -286,25 +286,61 @@ Backend-only service (no frontend on Render):
 
 ## Frontend (apps/dhira-web)
 
-Simple Dhira-branded HTML/JS frontend connecting to the Dhira backend API.
+DeepSeek Harness-style frontend (Vite + React) with Dhira branding.
+Follows DeepSeek Harness design exactly: dark theme, sidebar navigation,
+top header, main content area, chat interface, stat cards, tables.
 Login/Google OAuth deferred — will be added later (easiest phase).
 
 ### Frontend structure
 ```
 apps/dhira-web/
-├── src/
-│   ├── index.html    # Dhira-branded HTML (Dashboard, Workers, Storage, Settings)
-│   ├── style.css     # Dhira styles (slate #0f172a + cyan #06b6d4)
-│   └── app.js        # Frontend logic: fetch /health, /worker/list, /storage/presigned-*
+├── index.html              # Entry HTML with Dhira branding
+├── package.json            # Vite + React + React Router + Lucide React
+├── vite.config.ts          # Vite config with API proxy
+├── tsconfig.json           # TypeScript config
+├── public/
+│   ├── favicon.svg         # Dhira "D" mark favicon
+│   ├── favicon-dark.svg    # Dark variant
+│   ├── icon-192.png        # PWA icons
+│   ├── icon-512.png
+│   ├── icon-maskable-512.png
+│   ├── apple-touch-icon.png
+│   └── manifest.webmanifest
+└── src/
+    ├── main.tsx            # React entry with Dhira branding CSS
+    ├── App.tsx             # Routing (Dashboard, Workers, Storage, Settings)
+    ├── index.css           # DeepSeek-style dark theme + Dhira slate/cyan colors
+    ├── vite-env.d.ts
+    ├── lib/
+    │   └── api.ts          # Backend API client (/health, /worker/list, /storage/*)
+    ├── components/
+    │   ├── DhiraLogo.tsx   # Dhira "D" mark logo component
+    │   ├── Sidebar.tsx     # Left sidebar navigation (DeepSeek style)
+    │   ├── Header.tsx      # Top header with search (DeepSeek style)
+    │   ├── StatCard.tsx    # Stat card component (DeepSeek style)
+    │   ├── WorkersTable.tsx # Worker list table (DeepSeek style)
+    │   └── StorageForm.tsx # Presigned URL generator forms
+    └── pages/
+        ├── Dashboard.tsx   # Chat interface + stats + worker table
+        ├── Workers.tsx     # Full worker list page
+        ├── Storage.tsx     # Presigned upload/download URLs
+        └── Settings.tsx    # Config & security info
 ```
 
 ### Frontend routes
 | Route | Purpose | Auth required |
 |-------|---------|---------------|
-| `/` | Dashboard — backend health overview | No |
-| `#workers` | Workers — registered worker list | No |
-| `#storage` | Storage — Tigris presigned upload/download URLs | No |
-| `#settings` | Settings — config & security info | No |
+| `/` | Dashboard — chat interface + stats + workers | No |
+| `/workers` | Workers — full worker list table | No |
+| `/storage` | Storage — Tigris presigned upload/download URLs | No |
+| `/settings` | Settings — config & security info | No |
+
+### Design
+- Follows DeepSeek Harness design system exactly
+- Dark theme: slate `#0f172a` background, cyan `#06b6d4` accent
+- Layout: collapsible sidebar, top header with search, main content scroll area
+- Components: stat cards, status badges, tables, chat messages, forms
+- Brand: "Dhira" with "D" mark logo (replaces DeepSeek whale/fish)
 
 ### Google OAuth (deferred)
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — Cloudflare ONLY, never in Render or Codespaces

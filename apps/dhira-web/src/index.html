@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="apple-mobile-web-app-title" content="Dhira" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>Dhira Console</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <nav class="navbar">
+      <div class="navbar-brand">
+        <div class="mark">D</div>
+        <span>Dhira Console</span>
+      </div>
+      <div class="navbar-nav">
+        <a class="navbar-link" href="#" onclick="app.navigate('dashboard'); return false;">Dashboard</a>
+        <a class="navbar-link" href="#" onclick="app.navigate('workers'); return false;">Workers</a>
+        <a class="navbar-link" href="#" onclick="app.navigate('storage'); return false;">Storage</a>
+        <a class="navbar-link" href="#" onclick="app.navigate('settings'); return false;">Settings</a>
+      </div>
+    </nav>
+
+    <main class="app-content">
+      <div class="page" id="page-dashboard">
+        <div class="page-header">
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-subtitle">Overview of your Dhira backend workers and services</p>
+        </div>
+        <div class="grid grid-cols-4" id="dashboard-stats">
+          <!-- populated by JS -->
+        </div>
+        <div class="card" style="margin-top: 2rem;">
+          <div class="card-header">
+            <div class="card-title">Backend Health</div>
+          </div>
+          <div style="padding: 1rem; font-family: monospace; font-size: 0.875rem; color: var(--dhira-text-secondary);" id="health-display">
+            Loading health...
+          </div>
+        </div>
+        <div style="margin-top: 2rem;">
+          <button class="btn btn-primary" onclick="app.loadHealth()">🔄 Refresh Health</button>
+        </div>
+      </div>
+
+      <div class="page hidden" id="page-workers">
+        <div class="page-header">
+          <h1 class="page-title">Workers</h1>
+          <p class="page-subtitle">Registered Dhira workers and their health status</p>
+        </div>
+        <div style="margin-bottom: 1.5rem;">
+          <button class="btn btn-primary" onclick="app.loadWorkers()">🔄 Refresh Workers</button>
+        </div>
+        <div class="card">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Worker ID</th>
+                <th>GitHub Account</th>
+                <th>Environment</th>
+                <th>Status</th>
+                <th>Last Heartbeat</th>
+                <th>URL</th>
+              </tr>
+            </thead>
+            <tbody id="workers-table-body">
+              <!-- populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="page hidden" id="page-storage">
+        <div class="page-header">
+          <h1 class="page-title">Storage</h1>
+          <p class="page-subtitle">Generate Tigris presigned URLs for direct browser-to-storage transfers</p>
+        </div>
+        <div class="grid grid-cols-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Presigned Upload URL</div>
+            </div>
+            <form id="upload-form" style="display: flex; flex-direction: column; gap: 1rem;">
+              <div class="form-group">
+                <label class="form-label">Object key</label>
+                <input class="form-input" type="text" placeholder="e.g. uploads/image.png" id="upload-key" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Content type (optional)</label>
+                <input class="form-input" type="text" placeholder="e.g. image/png" id="upload-content-type" />
+              </div>
+              <button type="submit" class="btn btn-primary" id="upload-btn">Generate Upload URL</button>
+            </form>
+            <div id="upload-result" style="margin-top: 1.5rem; padding: 1rem; background: var(--dhira-primary); border-radius: var(--dhira-radius-md); border: 1px solid var(--dhira-border); display: none;">
+              <div style="font-size: 0.75rem; font-weight: 600; color: var(--dhira-text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">Upload Result</div>
+              <div style="font-family: monospace; font-size: 0.75rem; color: var(--dhira-text-secondary); word-break: break-all;" id="upload-url"></div>
+              <div style="font-family: monospace; font-size: 0.75rem; color: var(--dhira-text-secondary);" id="upload-method"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Presigned Download URL</div>
+            </div>
+            <form id="download-form" style="display: flex; flex-direction: column; gap: 1rem;">
+              <div class="form-group">
+                <label class="form-label">Object key</label>
+                <input class="form-input" type="text" placeholder="e.g. uploads/image.png" id="download-key" />
+              </div>
+              <button type="submit" class="btn btn-primary" id="download-btn">Generate Download URL</button>
+            </form>
+            <div id="download-result" style="margin-top: 1.5rem; padding: 1rem; background: var(--dhira-primary); border-radius: var(--dhira-radius-md); border: 1px solid var(--dhira-border); display: none;">
+              <div style="font-size: 0.75rem; font-weight: 600; color: var(--dhira-text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">Download Result</div>
+              <div style="font-family: monospace; font-size: 0.75rem; color: var(--dhira-text-secondary); word-break: break-all;" id="download-url"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page hidden" id="page-settings">
+        <div class="page-header">
+          <h1 class="page-title">Settings</h1>
+          <p class="page-subtitle">Configure your Dhira backend and frontend settings</p>
+        </div>
+        <div class="grid grid-cols-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Backend API</div>
+            </div>
+            <div style="margin-top: 1rem;">
+              <div style="font-size: 0.875rem; color: var(--dhira-text-muted); margin-bottom: 0.5rem;">API Base URL</div>
+              <div style="font-family: monospace; font-size: 0.75rem; color: var(--dhira-text-secondary); word-break: break-all;" id="api-base-url"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">About</div>
+            </div>
+            <div style="margin-top: 1rem;">
+              <p style="font-size: 0.875rem; color: var(--dhira-text-secondary); line-height: 1.6;">
+                Dhira is a DeepSeek Harness-compatible backend for Render + GitHub Codespaces hybrid deployments.
+              </p>
+              <p style="font-size: 0.75rem; color: var(--dhira-text-muted); margin-top: 1rem;">
+                Built with TypeScript and Node.js. Backend API powered by Cordis plugin system.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top: 2rem;">
+          <div class="card-header">
+            <div class="card-title">Security</div>
+          </div>
+          <div style="margin-top: 1rem;">
+            <p style="font-size: 0.875rem; color: var(--dhira-text-secondary); margin-bottom: 1rem;">
+              Google OAuth credentials are configured in Cloudflare only. They are never stored in Render or Codespaces.
+            </p>
+            <ul style="list-style: disc; padding-left: 1.25rem; color: var(--dhira-text-secondary); font-size: 0.875rem;">
+              <li>GOOGLE_CLIENT_ID — used in frontend for Google Sign-In SDK</li>
+              <li>GOOGLE_CLIENT_SECRET — Cloudflare only, never in frontend</li>
+              <li>Real env files are gitignored and never committed</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

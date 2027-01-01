@@ -818,8 +818,12 @@ Frontend reads window.__DHIRA_API_BASE__ → calls new Codespace URL
 
 ## Codespace Setup — Important Notes
 
-### Codespace Secret: ADMIN_TOKEN
+### Codespace Secret: ADMIN_TOKEN (SET ✅)
 Codespaces need `ADMIN_TOKEN` as a repository/Codespace secret to `git pull` from the private `adittaya/dhira` repo during startup.
+
+**Status:** `ADMIN_TOKEN` has been set as a repository Codespace secret on both Codespace account repos:
+- ✅ `rotarota990/dhira` — `ADMIN_TOKEN` set via GitHub Codespaces repository secrets API
+- ✅ `ritamgaming829-spec/dhira` — `ADMIN_TOKEN` set via GitHub Codespaces repository secrets API
 
 **Setup:**
 - Create Codespace secret named `ADMIN_TOKEN` with value = `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env`
@@ -846,4 +850,4 @@ All previous Codespaces were deleted. New Codespaces must be created:
 ### Deferred (login/Google OAuth)
 - User decision: implement login page at end of project
 - DeepSeek Harness full web UI integration planned but not yet implemented (requires building full DeepSeek Harness monorepo with pnpm)
-- Current frontend is simple HTML/JS connecting to Dhira backend API
+- Current frontend is Vite + React connecting to Dhira backend API

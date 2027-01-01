@@ -17,6 +17,7 @@ dependencies = [
   "structlog>=24.4",
   "google-antigravity>=0.1.24",
   "boto3>=1.35",
+  "pillow>=13.0.0",
 ]
 
 [project.optional-dependencies]

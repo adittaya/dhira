@@ -283,7 +283,7 @@ class Settings:
             raw = (os.getenv(name) or "").strip()
             return float(raw) if raw else default
 
-        origins = os.getenv("ALLOWED_ORIGINS")
+        origins = os.getenv("ALLOWED_ORIGINS") or secrets.get("ALLOWED_ORIGINS")
         supabase_url_candidates = (
             os.getenv("NEXT_PUBLIC_SUPABASE_URL"),
             os.getenv("SUPABASE_URL"),
@@ -301,8 +301,8 @@ class Settings:
             secrets=secrets,
             environment=os.getenv("APP_ENVIRONMENT", "development"),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
-            api_base_url=os.getenv("API_BASE_URL", "http://localhost:8000"),
-            frontend_url=os.getenv("FRONTEND_URL", "http://localhost:8080"),
+            api_base_url=os.getenv("API_BASE_URL") or secrets.get("API_BASE_URL") or "http://localhost:8000",
+            frontend_url=os.getenv("FRONTEND_URL") or secrets.get("FRONTEND_URL") or "http://localhost:8080",
             allowed_origins=[o.strip() for o in origins.split(",")] if origins else
                             ["http://localhost:8080"],
             oauth_callback_base_url=os.getenv("OAUTH_CALLBACK_BASE_URL", "http://localhost:8000/api/v1"),

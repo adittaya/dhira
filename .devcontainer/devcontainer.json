@@ -14,14 +14,17 @@
   "features": {
     "ghcr.io/devcontainers/features/node:1": {}
   },
-  "postCreateCommand": "cd /workspaces/dhira && cp .env.codespace.example .env && pnpm install",
+  "postCreateCommand": "bash /workspaces/dhira/.devcontainer/setup.sh",
+  "postStartCommand": "bash /workspaces/dhira/.devcontainer/codespace-start.sh",
   "runArgs": [
     "--add-host=host.docker.internal:host-gateway"
   ],
+  "forwardPorts": [3000],
   "portsAttributes": {
     "3000": {
       "label": "Dhira Backend",
-      "onAutoForward": "openPreview"
+      "protocol": "http",
+      "visibility": "public"
     }
   },
   "remoteUser": "node"

@@ -22,9 +22,9 @@
   "runArgs": [
     "--add-host=host.docker.internal:host-gateway"
   ],
-  "forwardPorts": [3000],
+  "forwardPorts": [8001],
   "portsAttributes": {
-    "3000": {
+    "8001": {
       "label": "Dhira Backend",
       "protocol": "http",
       "visibility": "public"
@@ -38,7 +38,7 @@
     "GITHUB_REPOSITORY_NAME": "dhira",
     "ENVIRONMENT_TYPE": "codespace",
     "APP_ENV": "production",
-    "PORT": "3000",
+    "PORT": "8001",
     "HOST": "0.0.0.0",
     "WORKER_HEARTBEAT_EXPIRY_MS": "180000",
     "WORKER_HEALTH_CHECK_INTERVAL_MS": "30000",

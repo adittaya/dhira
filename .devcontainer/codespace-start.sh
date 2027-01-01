@@ -102,7 +102,7 @@ fi
 # Step 5: Start the backend
 mark_step_in_progress "backend_start" "Starting Dhira backend"
 echo "Starting Dhira backend..."
-nohup node apps/dhira-backend/dist/index.js >> /tmp/dhira-backend.log 2>&1 </dev/null &
+nohup PORT=8001 node apps/dhira-backend/dist/index.js >> /tmp/dhira-backend.log 2>&1 </dev/null &
 PID=$!
 echo $PID > /tmp/dhira-backend.pid
 disown $PID 2>/dev/null || true
@@ -112,7 +112,7 @@ mark_step_done "backend_start" "Dhira backend started (PID: $PID)"
 mark_step_in_progress "health_check" "Waiting for backend to be ready"
 echo "Waiting for backend to be ready..."
 for i in $(seq 1 30); do
-  if curl -s http://127.0.0.1:3000/health > /dev/null 2>&1; then
+  if curl -s http://127.0.0.1:8001/health > /dev/null 2>&1; then
     echo "Backend is READY!"
     curl -s http://127.0.0.1:3000/health
     echo ""

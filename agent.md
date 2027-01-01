@@ -5,11 +5,17 @@
 ### Git / Repository
 - Git repo initialized at `/home/limitlessjourney829/dhira` on branch `main`
 - Remote: `origin` → `https://github.com/adittaya/dhira.git` (private)
-- All code committed and pushed (latest: `6deba60`)
+- All code committed and pushed (latest: `79f5ac5`)
 - **Actual variables folder `environmental-variable/environmental-variable/` is gitignored and NOT committed** (contains real `.env` files)
 - **Real env files in workspace root are gitignored** (see below)
 - GitHub CLI (`gh`) token expired — used `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env` to push via temporary remote URL
 - Cloudflare CLI and Tigris CLI are already logged in
+
+### Codespace Repositories (Created via GitHub API)
+| Account | Login | Repo | Repo ID | Codespace ID | Codespace Name |
+|---------|-------|------|---------|-------------|----------------|
+| Account 1 | rotarota990 | rotarota990/dhira | 1520110582 | 56111723 | dhira-codespace-1-qwj5rg7j756h659q |
+| Account 2 | ritamgaming829-spec | ritamgaming829-spec/dhira | 1520110627 | 56111724 | dhira-codespace-2-5v95v6jvqqgw3445r |
 
 ### DeepSeek Harness Inspection (reference, cloned to /tmp/opencode/deepseek-harness — TEMP only)
 - **Location**: `/tmp/opencode/deepseek-harness` (temporary, NOT the project workspace)
@@ -70,6 +76,12 @@ dhira/
 8. **Never commit real tokens or secrets** — `.env.example` with placeholders only.
 9. **Supabase is central coordination DB** — worker registry, task queue, health, URLs, auth.
 10. **Render is central controller + fallback backend** — manages Codespace fleet via GitHub API tokens.
+11. **Admin token is precious** — `GITHUB_ADMIN_TOKEN` only for backend repo access (`adittaya/dhira`), NEVER for Codespace creation
+12. **One Codespace per GitHub account** in production. Testing: unlimited OK. Finalize: delete unused Codespaces.
+13. **Codespace URLs are dynamic** — change on restart/recreate. Must be synced to Cloudflare `CODESPACE_N_BACKEND_URL` env vars.
+14. **No collaboration between accounts** — each Codespace account has its own `dhira` repo copy
+15. **Python scripts run in temp dir** — never in home/workspace disk
+16. **Never print token values** — only variable names and IDs
 
 ## Environment Variable Structure
 
@@ -259,12 +271,12 @@ All 3 recent deploys are `build_failed`. Likely causes:
 | `RENDER_ACCESS_TOKEN` | `render_access_token.env` | Render only — never in Codespaces |
 | `SERVICE_ID` | `render_access_token.env` | Render only |
 | `RENDER_BACKEND_URL` | `render_access_token.env` | Render only |
-| `GITHUB_ADMIN_TOKEN` | `.env.render.example` | Render only — Codespace fleet mgmt |
-| `GITHUB_CODESPACE_TOKEN_1..3` | `.env.render.example` | One per Codespace account |
-| `GITHUB_CODESPACE_USERNAME_1..3` | `.env.render.example` | One per Codespace account |
-| `CODESPACE_1_ID`, `CODESPACE_1_URL`, `CODESPACE_1_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
-| `CODESPACE_2_ID`, `CODESPACE_2_URL`, `CODESPACE_2_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
-| `CODESPACE_3_ID`, `CODESPACE_3_URL`, `CODESPACE_3_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
+| `GITHUB_ADMIN_TOKEN` | `GITHUB_AND_CODESPACE.env` | Render only — Codespace fleet mgmt |
+| `GITHUB_CODESPACE_TOKEN_1..N` | `GITHUB_AND_CODESPACE.env` | One per Codespace account |
+| `GITHUB_CODESPACE_USERNAME_1..N` | `.env.render.example` | One per Codespace account |
+| `CODESPACE_1_ID`, `CODESPACE_1_URL`, `CODESPACE_1_GITHUB_TOKEN` | `GITHUB_AND_CODESPACE.env` | Codespace instance details |
+| `CODESPACE_2_ID`, `CODESPACE_2_URL`, `CODESPACE_2_GITHUB_TOKEN` | `GITHUB_AND_CODESPACE.env` | Codespace instance details |
+| `CODESPACE_3_ID`, `CODESPACE_3_URL`, `CODESPACE_3_GITHUB_TOKEN` | `GITHUB_AND_CODESPACE.env` | Codespace instance details |
 
 **Security rules (strict):**
 1. Never print or log token values
@@ -359,7 +371,7 @@ apps/dhira-web/
 | Stage 2 — Architecture plan | ✅ Complete |
 | Stage 3 — Implement | ✅ Complete (all plugins built) |
 | Stage 4 — Configuration | ✅ Complete (.env.example, render.yaml, devcontainer, frontend) |
-| Stage 5 — Testing | ⏳ Supabase tables created ✅ | Render deploy pending |
+| Stage 5 — Testing | ⏳ Supabase tables created ✅ | Codespace repos created ✅ | Render deploy pending |
 | Stage 6 — Documentation | ⏳ Pending |
 
 ## API Endpoints (implemented)
@@ -405,6 +417,23 @@ From `SUPABASE_CLI_ACCESS_TOKEN.env`:
 | Variable Name |
 |---------------|
 | `SUPABASE_ACCESS_TOKEN` |
+
+From `GITHUB_AND_CODESPACE.env`:
+| Variable Name |
+|---------------|
+| `GITHUB_ADMIN_TOKEN` |
+| `CODESPACE_1_GITHUB_TOKEN` |
+| `CODESPACE_2_GITHUB_TOKEN` |
+
+From `TIGRIS_STORAGE.env`:
+| Variable Name |
+|---------------|
+| `AWS_ACCESS_KEY_ID` |
+| `AWS_SECRET_ACCESS_KEY` |
+| `AWS_ENDPOINT_URL_S3` |
+| `AWS_ENDPOINT_URL_IAM` |
+| `AWS_REGION` |
+| `AWS_BUCKET_NAME` |
 
 From `GITHUB_AND_CODESPACE.env`:
 | Variable Name |
@@ -546,6 +575,35 @@ CREATE TABLE IF NOT EXISTS repo_versions (
 | Created | Jan 1, 2027 |
 | Status | Active |
 
+## Codespace Creation Process (via GitHub API)
+
+### Step 1: Clone repo using Admin token
+```
+git clone https://x-access-token:GITHUB_ADMIN_TOKEN@github.com/adittaya/dhira.git
+```
+(Runs in temp directory only)
+
+### Step 2: Create dhira repo under each Codespace account
+- POST `/user/repos` with `{"name": "dhira", "private": true}`
+- Done for rotarota990/dhira (ID: 1520110582) and ritamgaming829-spec/dhira (ID: 1520110627)
+
+### Step 3: Push code to each account's repo
+```
+git remote add account1 https://x-access-token:CODESPACE_1_GITHUB_TOKEN@github.com/rotarota990/dhira.git
+git push account1 main
+git remote add account2 https://x-access-token:CODESPACE_2_GITHUB_TOKEN@github.com/ritamgaming829-spec/dhira.git
+git push account2 main
+```
+
+### Step 4: Create Codespace in each account's repo
+- POST `/repos/rotarota990/dhira/codespaces` with `{"ref": "main", "geo": "UsEast", "display_name": "dhira-codespace-1"}`
+- POST `/repos/ritamgaming829-spec/dhira/codespaces` with `{"ref": "main", "geo": "UsEast", "display_name": "dhira-codespace-2"}`
+
+### Step 5: Get Codespace URLs
+- GET `/repos/rotarota990/dhira/codespaces` → returns `html_url`
+- GET `/repos/ritamgaming829-spec/dhira/codespaces` → returns `html_url`
+- Sync URLs to Cloudflare `CODESPACE_N_BACKEND_URL` env vars
+
 ### Codespace URLs — Dynamic Backend URLs (Critical Architecture)
 
 **Codespace URLs are dynamic** — they change every time a Codespace is restarted or recreated. Each Codespace URL serves as a backend endpoint that the Cloudflare frontend calls directly.
@@ -591,10 +649,12 @@ Render (GITHUB_ADMIN_TOKEN)
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
 2. Supabase tables created ✅
 3. Tigris bucket `dhira-bucket` created ✅
-4. Manual Deploy latest commit on Render
-5. Verify `https://dhira-cr7u.onrender.com/health`
-6. Get each Codespace URL from GitHub Codespaces dashboard
+4. Codespace repos created ✅ (rotarota990/dhira, ritamgaming829-spec/dhira)
+5. Codespaces created ✅ (IDs: 56111723, 56111724)
+6. Get each Codespace URL from GitHub Codespaces dashboard or API
 7. Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars
-8. Configure Cloudflare auth proxy for Google OAuth
-9. Test health endpoint and worker registration
-10. Document remaining manual configuration requirements
+8. Manual Deploy latest commit on Render
+9. Verify `https://dhira-cr7u.onrender.com/health`
+10. Configure Cloudflare auth proxy for Google OAuth
+11. Test health endpoint and worker registration
+12. Document remaining manual configuration requirements

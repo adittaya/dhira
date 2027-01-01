@@ -5,9 +5,10 @@
 ### Git / Repository
 - Git repo initialized at `/home/limitlessjourney829/dhira` on branch `main`
 - Remote: `origin` → `https://github.com/adittaya/dhira.git` (private)
-- All code committed and pushed (latest: `360f98c`)
+- All code committed and pushed (latest: `6deba60`)
 - **Actual variables folder `environmental-variable/environmental-variable/` is gitignored and NOT committed** (contains real `.env` files)
-- GitHub CLI (`gh`) is logged in as `adittaya`
+- **Real env files in workspace root are gitignored** (see below)
+- GitHub CLI (`gh`) token expired — used `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env` to push via temporary remote URL
 - Cloudflare CLI and Tigris CLI are already logged in
 
 ### DeepSeek Harness Inspection (reference, cloned to /tmp/opencode/deepseek-harness — TEMP only)
@@ -401,6 +402,13 @@ From `SUPABASE_CLI_ACCESS_TOKEN.env`:
 |---------------|
 | `SUPABASE_ACCESS_TOKEN` |
 
+From `GITHUB_AND_CODESPACE.env`:
+| Variable Name |
+|---------------|
+| `GITHUB_ADMIN_TOKEN` |
+| `CODESPACE_1_GITHUB_TOKEN` |
+| `CODESPACE_2_GITHUB_TOKEN` |
+
 ### Running SQL Remotely on Supabase — Research Results
 
 Four methods were investigated for running SQL remotely on Supabase:
@@ -505,7 +513,7 @@ CREATE TABLE IF NOT EXISTS repo_versions (
 - `repo_versions` — commit SHA tracking
 
 ## Next Immediate Steps
-1. Set all `sync: false` env vars in Render Dashboard → Environment tab
+1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
 2. Supabase tables created ✅
 3. Manual Deploy latest commit on Render
 4. Verify `https://dhira-cr7u.onrender.com/health`

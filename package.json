@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json && bash scripts/build-frontend.sh",
+    "build": "tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json && pnpm --filter @dhira/dsh-web-frontend build",
     "dev": "tsx watch apps/dhira-backend/src/index.ts",
     "start": "node apps/dhira-backend/dist/index.js",
     "typecheck": "tsc --noEmit",

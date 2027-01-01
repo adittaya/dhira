@@ -5,18 +5,17 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import type { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import {
-  type WorkerRegistry,
   type WorkerRegistration,
-  type EnvironmentType,
   githubAccountId,
   workerId,
   commitSha,
   workerUrl,
 } from '@dhira/dsh-shared'
-import { HarnessError } from '@deepseek-ai/dsh-error'
+import { HarnessError } from '@dhira/dsh-error'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Context {
     codespaceManager: CodespaceManager
   }
@@ -82,8 +81,6 @@ export class CodespaceManager extends Service {
   static readonly unit = 'codespaceManager'
 
   private readonly adminToken: string | null
-  private readonly repositoryOwner: string
-  private readonly repositoryName: string
   private readonly codespaceAccounts: Map<string, CodespaceAccountConfig>
   private readonly workerRegistry: WorkerRegistry
   private readonly isRender: boolean
@@ -92,8 +89,6 @@ export class CodespaceManager extends Service {
   constructor(ctx: Context, options: CodespaceManagerOptions) {
     super(ctx, 'codespaceManager')
     this.adminToken = options.adminToken
-    this.repositoryOwner = options.repositoryOwner
-    this.repositoryName = options.repositoryName
     this.codespaceAccounts = new Map(
       options.codespaceAccounts.map(acc => [acc.accountId, acc]),
     )
@@ -101,15 +96,13 @@ export class CodespaceManager extends Service {
     this.isRender = options.isRender
   }
 
-  /** [ServiceInit] — log configuration. */
-  async [ServiceInit](): Promise<void> {
+  override async [ServiceInit](): Promise<void> {
     this.ctx.logger.info(
       `dhira-codespace-manager: initialized (isRender=${this.isRender}, accounts=${this.codespaceAccounts.size})`,
     )
   }
 
-  /** [ServiceDispose] — clear timers. */
-  async [ServiceDispose](): Promise<void> {
+  override async [ServiceDispose](): Promise<void> {
     for (const timer of this.startTimers.values()) {
       clearTimeout(timer)
     }
@@ -321,14 +314,8 @@ export class CodespaceManager extends Service {
   registerEffect(): () => void {
     return this.ctx.effect(async () => {
       await this[ServiceInit]()
-    }, 'codespaceManager.init')
+    }, undefined, 'codespaceManager.init')
   }
 }
 
 export default CodespaceManager
-export type {
-  CodespaceManagerOptions,
-  CodespaceAccountConfig,
-  StartCodespaceResult,
-  CodespaceManagerErrorCode,
-}

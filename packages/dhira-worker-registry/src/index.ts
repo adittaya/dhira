@@ -5,9 +5,9 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   createSupabaseAdminClient,
-  type SupabaseClient,
   validateSupabaseEnv,
   type WorkerRegistryConfig,
   type WorkerRecord,
@@ -15,14 +15,16 @@ import {
   type WorkerRegistration,
   type WorkerHeartbeat,
   type HealthCheckResult,
-  workerId,
-  githubAccountId,
-  commitSha,
-  workerUrl,
+  type WorkerId,
+  type GithubAccountId,
+  type CommitSha,
+  type EnvironmentType,
+  type WorkerStatus,
+  type WorkerUrl,
 } from '@dhira/dsh-shared'
-import { HarnessError } from '@deepseek-ai/dsh-error'
+import { HarnessError } from '@dhira/dsh-error'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Context {
     workerRegistry: WorkerRegistry
   }
@@ -70,7 +72,7 @@ export class WorkerRegistry extends Service {
   }
 
   /** [ServiceInit] — validate env, create Supabase client, start health/stale-check timers. */
-  async [ServiceInit](): Promise<void> {
+  override async [ServiceInit](): Promise<void> {
     const { url, serviceRoleKey } = validateSupabaseEnv(
       process.env.SUPABASE_URL,
       process.env.SUPABASE_ANON_KEY,
@@ -93,8 +95,7 @@ export class WorkerRegistry extends Service {
     this.ctx.logger.info('dhira-worker-registry: initialized with Supabase backend')
   }
 
-  /** [ServiceDispose] — stop timers. */
-  async [ServiceDispose](): Promise<void> {
+  override async [ServiceDispose](): Promise<void> {
     if (this.healthCheckTimer) {
       clearInterval(this.healthCheckTimer)
       this.healthCheckTimer = null
@@ -140,8 +141,14 @@ export class WorkerRegistry extends Service {
     const record: Partial<WorkerRecord> & {
       id: WorkerId
       github_account_id: GithubAccountId
+      codespace_id: string | null
       environment_type: EnvironmentType
+      current_url: WorkerUrl
       last_heartbeat: number
+      last_health_check: number | null
+      last_health_check_status: 'pass' | 'fail' | null
+      running_commit_sha: CommitSha | null
+      created_at: number
       updated_at: number
     } = {
       id: registration.workerId,
@@ -338,7 +345,7 @@ export class WorkerRegistry extends Service {
     for (const worker of workers) {
       if (!worker.lastHeartbeat) continue
       if (now - worker.lastHeartbeat > this.config.heartbeatExpiryMs) {
-        if (worker.status !== 'stale' && worker.status !== 'stopped') {
+        if (worker.status !== 'unhealthy' && worker.status !== 'stopped') {
           await this.markWorkerStatus(worker.id, 'unhealthy')
           this.ctx.emit('dhira/worker-stale', worker.id)
           this.ctx.logger.warn(
@@ -573,9 +580,8 @@ export class WorkerRegistry extends Service {
   registerEffect(): () => void {
     return this.ctx.effect(async () => {
       await this[ServiceInit]()
-    }, 'workerRegistry.init')
+    }, undefined, 'workerRegistry.init')
   }
 }
 
 export default WorkerRegistry
-export type { WorkerRegistryOptions, WorkerRegistryErrorCode }

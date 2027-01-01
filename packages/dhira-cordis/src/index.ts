@@ -27,7 +27,7 @@ export class Logger {
 }
 
 /** Event listener type. */
-type ListenerFn = (...args: unknown[]) => void
+type ListenerFn = (...args: unknown[]) => unknown
 
 /** Event entry with dispatch mode. */
 interface EventEntry {
@@ -73,11 +73,10 @@ export class Context {
   on<K extends string>(
     key: K,
     listener: ListenerFn,
-    options?: { mode?: 'emit' | 'waterfall' | 'parallel' | 'serial' | 'bail' },
+    _options?: { mode?: 'emit' | 'waterfall' | 'parallel' | 'serial' | 'bail' },
   ): () => void {
     const entry = this.events.get(key)
     if (!entry) {
-      // Auto-declare with emit mode if not declared
       this.events.set(key, { mode: 'emit', listeners: [listener] })
       return () => {
         const e = this.events.get(key)
@@ -118,14 +117,18 @@ export class Context {
     const next = async (): Promise<unknown> => {
       index++
       if (index < entry.listeners.length) {
-        return entry.listeners[index](...args, next)
+        const listener = entry.listeners[index]
+        if (!listener) return result
+        return listener(...args, next)
       }
       return result
     }
     if (entry.listeners.length === 0) return undefined
-    result = entry.listeners[0](...args, next)
-    if (result && typeof result.then === 'function') {
-      return result.then(() => next())
+    const firstListener = entry.listeners[0]
+    if (!firstListener) return undefined
+    result = firstListener(...args, next)
+    if (result && typeof (result as Promise<unknown>).then === 'function') {
+      return (result as Promise<unknown>).then(() => next())
     }
     return next()
   }
@@ -150,7 +153,7 @@ export class Context {
     if (!entry) return
     await Promise.all(entry.listeners.map(listener => {
       const result = listener(...args)
-      if (result && typeof result.then === 'function') return result
+      if (result && typeof (result as Promise<unknown>).then === 'function') return result as Promise<unknown>
       return Promise.resolve()
     }))
   }
@@ -162,36 +165,36 @@ export class Context {
     let result: unknown = undefined
     for (const listener of entry.listeners) {
       const r = listener(...args)
-      result = r && typeof r.then === 'function' ? await r : r
+      result = r && typeof (r as Promise<unknown>).then === 'function' ? await (r as Promise<unknown>) : r
     }
     return result
   }
 
   /** Register an effect with init/dispose lifecycle. Returns a disposer. */
   effect(
-    init: () => Promise<void> | void,
-    dispose?: () => Promise<void> | void,
-    name?: string,
+    _init: () => Promise<void> | void,
+    _dispose?: () => Promise<void> | void,
+    _name?: string,
   ): () => void {
     let disposed = false
     const disposer = async (): Promise<void> => {
       if (disposed) return
       disposed = true
-      if (dispose) {
-        try { await dispose() } catch (error) {
-          this.logger.warn(`dhira-cordis: effect dispose${name ? ` (${name})` : ''} failed`, error)
+      if (_dispose) {
+        try { await _dispose() } catch (error) {
+          this.logger.warn('dhira-cordis: effect dispose failed', error)
         }
       }
     }
     try {
-      const result = init()
-      if (result && typeof result.then === 'function') {
-        void result.catch(error => {
-          this.logger.error(`dhira-cordis: effect init${name ? ` (${name})` : ''} failed`, error)
+      const result = _init()
+      if (result && typeof (result as { then?: unknown }).then === 'function') {
+        void (result as Promise<unknown>).catch(error => {
+          this.logger.error('dhira-cordis: effect init failed', error)
         })
       }
     } catch (error) {
-      this.logger.error(`dhira-cordis: effect init${name ? ` (${name})` : ''} threw`, error)
+      this.logger.error('dhira-cordis: effect init threw', error)
     }
     return () => { void disposer() }
   }
@@ -202,18 +205,17 @@ export class Service {
   readonly ctx: Context
   protected readonly logger: Logger
 
-  constructor(ctx: Context, unitName: string) {
+  constructor(ctx: Context, _unitName: string) {
     this.ctx = ctx
     this.logger = new Logger()
-    // Child loggers could prefix with unit name
   }
 
-  /** Lifecycle: called when the service is activated. Subclasses override [Service.init]. */
+  /** Lifecycle: called when the service is activated. Subclasses override [ServiceInit]. */
   async [ServiceInit](): Promise<void> {
     // default: no-op
   }
 
-  /** Lifecycle: called when the service is disposed. Subclasses override [Service.dispose]. */
+  /** Lifecycle: called when the service is disposed. Subclasses override [ServiceDispose]. */
   async [ServiceDispose](): Promise<void> {
     // default: no-op
   }

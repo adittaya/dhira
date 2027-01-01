@@ -36,10 +36,10 @@ export function validateTigrisEnv(
     )
   }
   return {
-    endpoint,
-    accessKeyId,
-    secretAccessKey,
-    bucket,
+    endpoint: endpoint!,
+    accessKeyId: accessKeyId!,
+    secretAccessKey: secretAccessKey!,
+    bucket: bucket!,
     presignedUrlExpirySeconds: 900, // 15 minutes default
   }
 }

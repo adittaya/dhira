@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc --build",
+    "build": "tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json",
     "dev": "tsx watch apps/dhira-backend/src/index.ts",
     "start": "node apps/dhira-backend/dist/index.js",
     "typecheck": "tsc --noEmit",
@@ -20,12 +20,19 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:*",
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-error": "workspace:*",
+    "@dhira/dsh-cordis": "workspace:*",
+    "@dhira/dsh-brand": "workspace:*",
+    "@dhira/dsh-error": "workspace:*",
+    "@dhira/dsh-shared": "workspace:*",
+    "@dhira/dsh-worker-registry": "workspace:*",
+    "@dhira/dsh-health-monitor": "workspace:*",
+    "@dhira/dsh-codespace-manager": "workspace:*",
+    "@dhira/dsh-traffic-router": "workspace:*",
+    "@dhira/dsh-tigris-storage": "workspace:*",
     "oxlint": "^1.81.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "@types/node": "^22.20.1"
   }
 }

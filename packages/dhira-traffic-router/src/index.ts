@@ -5,17 +5,15 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import type { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import {
-  type WorkerRegistry,
   type WorkerRecord,
   type WorkerSelection,
   type TrafficRouterConfig,
-  type EnvironmentType,
-  workerId,
   workerUrl,
 } from '@dhira/dsh-shared'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Context {
     trafficRouter: TrafficRouter
   }
@@ -28,9 +26,6 @@ export interface TrafficRouterOptions {
   /** Traffic router configuration. */
   readonly config: TrafficRouterConfig
 }
-
-/** Round-robin state for selection strategy. */
-let roundRobinIndex = 0
 
 /** Cordis service for traffic routing. */
 export class TrafficRouter extends Service {
@@ -46,15 +41,13 @@ export class TrafficRouter extends Service {
     this.config = options.config
   }
 
-  /** [ServiceInit] — log configuration. */
-  async [ServiceInit](): Promise<void> {
+  override async [ServiceInit](): Promise<void> {
     this.ctx.logger.info(
       `dhira-traffic-router: initialized (strategy=${this.config.selectionStrategy}, preferCodespaces=${this.config.preferCodespaces})`,
     )
   }
 
-  /** [ServiceDispose] — nothing to clean up. */
-  async [ServiceDispose](): Promise<void> {
+  override async [ServiceDispose](): Promise<void> {
     this.ctx.logger.info('dhira-traffic-router: disposed')
   }
 
@@ -83,13 +76,13 @@ export class TrafficRouter extends Service {
       case 'render-first':
         // Prefer Render as fallback, use Codespaces if available
         if (codespaceWorkers.length > 0 && this.config.preferCodespaces) {
-          selected = codespaceWorkers[0]
+          selected = codespaceWorkers[0] ?? null
           reason = 'codespace (preferred, render-first)'
         } else if (renderWorkers.length > 0) {
-          selected = renderWorkers[0]
+          selected = renderWorkers[0] ?? null
           reason = 'render (fallback)'
         } else {
-          selected = codespaceWorkers[0]
+          selected = codespaceWorkers[0] ?? null
           reason = 'codespace (only available)'
         }
         break
@@ -98,7 +91,7 @@ export class TrafficRouter extends Service {
         // Round-robin across all healthy workers
         const allWorkers = [...codespaceWorkers, ...renderWorkers]
         if (allWorkers.length === 0) return null
-        selected = allWorkers[this.privateRoundRobinIndex % allWorkers.length]
+        selected = allWorkers[this.privateRoundRobinIndex % allWorkers.length] ?? null
         this.privateRoundRobinIndex = (this.privateRoundRobinIndex + 1) % allWorkers.length
         reason = 'round-robin'
         break
@@ -108,7 +101,7 @@ export class TrafficRouter extends Service {
         const sorted = healthyWorkers.sort(
           (a, b) => (a.lastHealthCheck ?? 0) - (b.lastHealthCheck ?? 0),
         )
-        selected = sorted[0]
+        selected = sorted[0] ?? null
         reason = 'least-loaded (fastest health check)'
         break
     }
@@ -145,9 +138,8 @@ export class TrafficRouter extends Service {
   registerEffect(): () => void {
     return this.ctx.effect(async () => {
       await this[ServiceInit]()
-    }, 'trafficRouter.init')
+    }, undefined, 'trafficRouter.init')
   }
 }
 
 export default TrafficRouter
-export type { TrafficRouterOptions }

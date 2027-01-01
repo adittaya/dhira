@@ -6,8 +6,8 @@
  * @module @dhira/dsh-backend
  */
 
-import { createServer } from 'node:http'
-import { Context, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import { createServer, type IncomingMessage } from 'node:http'
+import { Context, ServiceInit } from '@dhira/dsh-cordis'
 import {
   validateSupabaseEnv,
   validateTigrisEnv,
@@ -19,11 +19,15 @@ import {
   commitSha,
   workerUrl,
 } from '@dhira/dsh-shared'
-import { WorkerRegistry, type WorkerRegistryOptions } from '@dhira/dsh-worker-registry'
+import { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import { HealthMonitor, type HealthMonitorOptions } from '@dhira/dsh-health-monitor'
+import type { HealthMonitor as HealthMonitorType } from '@dhira/dsh-health-monitor'
 import { CodespaceManager, type CodespaceManagerOptions } from '@dhira/dsh-codespace-manager'
+import type { CodespaceManager as CodespaceManagerType } from '@dhira/dsh-codespace-manager'
 import { TrafficRouter, type TrafficRouterOptions } from '@dhira/dsh-traffic-router'
+import type { TrafficRouter as TrafficRouterType } from '@dhira/dsh-traffic-router'
 import { TigrisStorage, type TigrisStorageOptions } from '@dhira/dsh-tigris-storage'
+import type { TigrisStorage as TigrisStorageType } from '@dhira/dsh-tigris-storage'
 
 /** Determine environment type from env. */
 function getEnvironmentType(): EnvironmentType {
@@ -249,11 +253,11 @@ async function buildContext(): Promise<Context> {
 
 /** Create an HTTP server with Dhira routes. */
 function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
-  const workerRegistry = ctx.get('workerRegistry')
-  const healthMonitor = ctx.get('healthMonitor')
-  const trafficRouter = ctx.get('trafficRouter')
-  const codespaceManager = ctx.get('codespaceManager')
-  const tigrisStorage = ctx.get('tigrisStorage')
+  const workerRegistry = ctx.get('workerRegistry') as WorkerRegistry
+  const healthMonitor = ctx.get('healthMonitor') as HealthMonitorType
+  const trafficRouter = ctx.get('trafficRouter') as TrafficRouterType
+  const codespaceManager = ctx.get('codespaceManager') as CodespaceManagerType
+  const tigrisStorage = ctx.get('tigrisStorage') as TigrisStorageType
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${process.env.PORT ?? 3000}`)
@@ -366,7 +370,7 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
 }
 
 /** Read request body as string. */
-function readBody(req: import('node:http').IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     req.on('data', chunk => chunks.push(chunk))

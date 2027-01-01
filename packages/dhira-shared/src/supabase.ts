@@ -3,13 +3,13 @@
  * @module @dhira/dsh-shared/supabase
  */
 
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient as SupabaseClientType } from '@supabase/supabase-js'
 
 /** Create a Supabase client with service role key (server-side only, never exposed to browser). */
 export function createSupabaseAdminClient(
   supabaseUrl: string,
   supabaseServiceRoleKey: string,
-): SupabaseClient {
+): SupabaseClientType {
   return createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: {
       autoRefreshToken: false,
@@ -22,7 +22,7 @@ export function createSupabaseAdminClient(
 export function createSupabaseAnonClient(
   supabaseUrl: string,
   supabaseAnonKey: string,
-): SupabaseClient {
+): SupabaseClientType {
   return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       autoRefreshToken: false,
@@ -46,5 +46,5 @@ export function validateSupabaseEnv(
       `dhira-shared: missing required Supabase environment variables: ${missing.join(', ')}`,
     )
   }
-  return { url: supabaseUrl, anonKey: supabaseAnonKey, serviceRoleKey: supabaseServiceRoleKey }
+  return { url: supabaseUrl!, anonKey: supabaseAnonKey!, serviceRoleKey: supabaseServiceRoleKey! }
 }

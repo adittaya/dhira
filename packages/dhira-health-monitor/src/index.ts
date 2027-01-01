@@ -5,8 +5,8 @@
  */
 
 import { Context, Service, ServiceInit, ServiceDispose } from '@dhira/dsh-cordis'
+import type { WorkerRegistry } from '@dhira/dsh-worker-registry'
 import {
-  type WorkerRegistry,
   type WorkerHeartbeat,
   type EnvironmentType,
   workerId,
@@ -14,7 +14,7 @@ import {
   workerUrl,
 } from '@dhira/dsh-shared'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Context {
     healthMonitor: HealthMonitor
   }
@@ -77,8 +77,7 @@ export class HealthMonitor extends Service {
     this.workerRegistry = options.workerRegistry
   }
 
-  /** [ServiceInit] — start heartbeat timer, mark ready. */
-  async [ServiceInit](): Promise<void> {
+  override async [ServiceInit](): Promise<void> {
     this.ready = true
     this.heartbeatTimer = setInterval(
       () => void this.sendHeartbeat(),
@@ -91,8 +90,7 @@ export class HealthMonitor extends Service {
     )
   }
 
-  /** [ServiceDispose] — stop heartbeat timer. */
-  async [ServiceDispose](): Promise<void> {
+  override async [ServiceDispose](): Promise<void> {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer)
       this.heartbeatTimer = null
@@ -155,7 +153,7 @@ export class HealthMonitor extends Service {
   registerHealthHandler(
     registerRoute: (path: string, handler: (req: Request) => Promise<Response>) => void,
   ): void {
-    registerRoute('/health', async (req) => {
+    registerRoute('/health', async (_req) => {
       const health = this.getHealth()
       return new Response(JSON.stringify(health), {
         status: 200,
@@ -169,9 +167,8 @@ export class HealthMonitor extends Service {
   registerEffect(): () => void {
     return this.ctx.effect(async () => {
       await this[ServiceInit]()
-    }, 'healthMonitor.init')
+    }, undefined, 'healthMonitor.init')
   }
 }
 
 export default HealthMonitor
-export type { HealthMonitorOptions, HealthResponse }

@@ -3,7 +3,6 @@
  * @module @dhira/dsh-worker-registry/events
  */
 
-import type { Context } from '@deepseek-ai/cordis'
 import type {
   WorkerId,
   WorkerStatus,
@@ -13,7 +12,7 @@ import type {
   TaskRecord,
 } from '@dhira/dsh-shared'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Events {
     /**
      * A worker registered itself with the registry.

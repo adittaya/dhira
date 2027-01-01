@@ -16,12 +16,11 @@
     "dev": "tsx watch"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@dhira/dsh-brand": "workspace:*",
+    "@dhira/dsh-error": "workspace:*"
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.49.0",
-    "@tigrisdata/tigris": "^0.1.0",
     "typescript": "^6.0.3"
   }
 }

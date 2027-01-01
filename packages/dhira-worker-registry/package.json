@@ -18,11 +18,13 @@
   "dependencies": {
     "@dhira/dsh-shared": "workspace:*",
     "@dhira/dsh-cordis": "workspace:*",
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@dhira/dsh-brand": "workspace:*",
+    "@dhira/dsh-error": "workspace:*"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0"
   },
   "devDependencies": {
-    "@supabase/supabase-js": "^2.49.0",
     "typescript": "^6.0.3"
   }
 }

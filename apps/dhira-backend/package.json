@@ -19,7 +19,7 @@
     "@dhira/dsh-traffic-router": "workspace:*",
     "@dhira/dsh-tigris-storage": "workspace:*",
     "@dhira/dsh-cordis": "workspace:*",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@dhira/dsh-error": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^6.0.3"

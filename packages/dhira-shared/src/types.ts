@@ -3,7 +3,7 @@
  * @module @dhira/dsh-shared/types
  */
 
-import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { Branded } from '@dhira/dsh-brand'
 
 /** Environment type: Render backend or GitHub Codespace worker. */
 export type EnvironmentType = 'render' | 'codespace'

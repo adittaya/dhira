@@ -12,7 +12,7 @@ import {
   generatePresignedDownloadUrl,
 } from '@dhira/dsh-shared'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@dhira/dsh-cordis' {
   interface Context {
     tigrisStorage: TigrisStorage
   }
@@ -47,15 +47,13 @@ export class TigrisStorage extends Service {
     this.config = options.config
   }
 
-  /** [ServiceInit] — validate configuration. */
-  async [ServiceInit](): Promise<void> {
+  override async [ServiceInit](): Promise<void> {
     this.ctx.logger.info(
       `dhira-tigris-storage: initialized (bucket=${this.config.bucket}, endpoint=${this.config.endpoint})`,
     )
   }
 
-  /** [ServiceDispose] — nothing to clean up. */
-  async [ServiceDispose](): Promise<void> {
+  override async [ServiceDispose](): Promise<void> {
     this.ctx.logger.info('dhira-tigris-storage: disposed')
   }
 
@@ -122,9 +120,8 @@ export class TigrisStorage extends Service {
   registerEffect(): () => void {
     return this.ctx.effect(async () => {
       await this[ServiceInit]()
-    }, 'tigrisStorage.init')
+    }, undefined, 'tigrisStorage.init')
   }
 }
 
 export default TigrisStorage
-export type { TigrisStorageOptions, PresignedUrlResult }

@@ -181,7 +181,7 @@ Set these as **repository-level Codespace secrets** on both `rotarota990/dhira` 
 | `TIGRIS_BUCKET` | `TIGRIS_STORAGE.env` | Tigris bucket name (`dhira-bucket`) |
 | `TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS` | `.env` | Presigned URL expiry (default: 900) |
 | `ENVIRONMENT_TYPE` | `.env` | Set to `codespace` |
-| `PORT` | `.env` | Set to `3000` |
+| `PORT` | `.env` | Set to `8001` |
 | `HOST` | `.env` | Set to `0.0.0.0` |
 | `APP_ENV` | `.env` | Set to `production` |
 | `WORKER_HEARTBEAT_EXPIRY_MS` | `.env` | Worker heartbeat expiry (default: 180000) |
@@ -258,7 +258,7 @@ secrets_to_set = {
     'TIGRIS_SECRET_ACCESS_KEY': env.get('TIGRIS_SECRET_ACCESS_KEY', ''),
     'TIGRIS_BUCKET': env.get('TIGRIS_BUCKET', ''),
     'ENVIRONMENT_TYPE': env.get('ENVIRONMENT_TYPE', 'codespace'),
-    'PORT': env.get('PORT', '3000'),
+    'PORT': env.get('PORT', '8001'),
     'HOST': env.get('HOST', '0.0.0.0'),
     'APP_ENV': env.get('APP_ENV', 'production'),
     'WORKER_HEARTBEAT_EXPIRY_MS': env.get('WORKER_HEARTBEAT_EXPIRY_MS', '180000'),
@@ -370,7 +370,7 @@ Set these as **repository-level Codespace secrets** on both `rotarota990/dhira` 
 | `TIGRIS_BUCKET` | `TIGRIS_STORAGE.env` | Tigris bucket name (`dhira-bucket`) |
 | `TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS` | `.env` | Presigned URL expiry (default: 900) |
 | `ENVIRONMENT_TYPE` | `.env` | Set to `codespace` |
-| `PORT` | `.env` | Set to `3000` |
+| `PORT` | `.env` | Set to `8001` |
 | `HOST` | `.env` | Set to `0.0.0.0` |
 | `APP_ENV` | `.env` | Set to `production` |
 | `WORKER_HEARTBEAT_EXPIRY_MS` | `.env` | Worker heartbeat expiry (default: 180000) |
@@ -442,7 +442,7 @@ secrets_to_set = {
     'TIGRIS_SECRET_ACCESS_KEY': env.get('TIGRIS_SECRET_ACCESS_KEY', ''),
     'TIGRIS_BUCKET': env.get('TIGRIS_BUCKET', ''),
     'ENVIRONMENT_TYPE': env.get('ENVIRONMENT_TYPE', 'codespace'),
-    'PORT': env.get('PORT', '3000'),
+    'PORT': env.get('PORT', '8001'),
     'HOST': env.get('HOST', '0.0.0.0'),
     'APP_ENV': env.get('APP_ENV', 'production'),
     'WORKER_HEARTBEAT_EXPIRY_MS': env.get('WORKER_HEARTBEAT_EXPIRY_MS', '180000'),
@@ -538,7 +538,7 @@ When a Codespace starts, the following runs automatically:
 **Environment variables injected via `containerEnv` in devcontainer.json:**
 ```
 ENVIRONMENT_TYPE=codespace
-PORT=3000
+PORT=8001
 HOST=0.0.0.0
 APP_ENV=production
 WORKER_HEARTBEAT_EXPIRY_MS=180000

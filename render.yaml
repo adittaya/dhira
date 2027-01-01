@@ -40,6 +40,9 @@ services:
         sync: false
       - key: RENDER_BACKEND_URL
         sync: false
+      # Backend worker-to-worker authentication (generate a unique secret)
+      - key: DHIRA_WORKER_TOKEN
+        sync: false
       # GitHub admin (Render only — manages Codespace fleet)
       - key: GITHUB_ADMIN_TOKEN
         sync: false

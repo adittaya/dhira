@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0e10">
+  <meta name="description" content="DHIRA — build, govern and run tenant-scoped AI agents for video workflows.">
+  <title>DHIRA — AI agents for video workflows</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <nav class="container nav" aria-label="Main navigation">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">VA</span>
+        <span>DHIRA</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+      </div>
+      <a class="btn btn-primary btn-small" href="/app/">Launch app</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="container hero">
+      <div>
+        <span class="eyebrow">Agent workspace</span>
+        <h1>AI agents that do the work, <span class="accent">inside your workspace.</span></h1>
+        <p class="lead">
+          Build agents, connect trusted tools, bring in knowledge, and run scheduled or
+          on-demand video workflows — with tenant boundaries and approvals built in.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/app/">Open DHIRA</a>
+          <a class="btn btn-secondary" href="/privacy.html">Read our privacy policy</a>
+        </div>
+        <div class="trust-row" aria-label="Technology stack">
+          <span>NVIDIA NIM</span>
+          <span>Supabase Auth</span>
+          <span>Cloudflare Pages</span>
+          <span>MCP Streamable HTTP</span>
+        </div>
+      </div>
+
+      <div class="app-preview" aria-label="Product preview">
+        <div class="preview-top">
+          <i></i><i></i><i></i>
+          <span>workspace / agent run</span>
+        </div>
+        <div class="preview-body">
+          <aside class="preview-side">
+            <div>Chat</div>
+            <div>Agents</div>
+            <div>Skills</div>
+            <div>Connectors</div>
+            <div>Knowledge</div>
+            <div>Schedules</div>
+            <div>Approvals</div>
+          </aside>
+          <div class="preview-chat">
+            <div class="bubble user">Draft a short promo from the approved brief.</div>
+            <div class="bubble agent">I found the brief and two matching clips. Ready to draft when you approve tool access.</div>
+            <div class="run-chip">Run status · awaiting approval</div>
+            <div class="bubble agent">Approval recorded. Draft created with sources attached.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container" id="features">
+      <div class="section-head">
+        <h2>Everything an agent needs, in one place</h2>
+        <p>
+          From a single conversation to scheduled operations, DHIRA keeps tools,
+          context and permissions together.
+        </p>
+      </div>
+      <div class="grid grid-3">
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">✦</div>
+          <h3>Chat that acts</h3>
+          <p>Ask in natural language, run a bounded tool loop, and see status and usage without exposing private payloads.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">▤</div>
+          <h3>Skills &amp; knowledge</h3>
+          <p>Version instructions and files, select sources explicitly, and keep retrieved content treated as untrusted data.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">⇄</div>
+          <h3>Connectors &amp; MCP</h3>
+          <p>Enable workspace tools, restrict them per agent, and require approval before high-impact actions.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">◷</div>
+          <h3>Schedules</h3>
+          <p>Recurring prompts run through one idempotent scheduler with recoverable, observable task history.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">◎</div>
+          <h3>Tenant boundaries</h3>
+          <p>Every owned row is scoped to a workspace; IDs are verified before use. No silent cross-tenant fallback.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">◇</div>
+          <h3>Free-first stack</h3>
+          <p>NVIDIA NIM, Supabase, Flutter and Cloudflare Pages. Swappable adapters keep future providers behind one seam.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="container split" id="security">
+      <div>
+        <span class="eyebrow">Safety first</span>
+        <h2>Built for controlled autonomy</h2>
+        <p class="lead">
+          Agents are useful only when their boundaries are clear. DHIRA keeps
+          secrets server-side, narrows tool access per agent, and pauses for approval.
+        </p>
+        <a class="btn btn-secondary" href="/privacy.html#security">How we handle data</a>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div><strong>Server-side credentials</strong><span>Provider keys, MCP tokens and OAuth secrets never ship in the client bundle.</span></div>
+        </div>
+        <div class="step">
+          <div><strong>Explicit tool policy</strong><span>Available tools are the intersection of workspace connectors and per-agent permissions.</span></div>
+        </div>
+        <div class="step">
+          <div><strong>Approval gates</strong><span>High-impact tools pause the run and create a reviewable approval before resuming.</span></div>
+        </div>
+        <div class="step">
+          <div><strong>Redacted events</strong><span>Run streams carry status and usage only — never private tool arguments or secrets.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container">
+      <div class="cta-band">
+        <h2>Ready to start?</h2>
+        <p>Open the app to sign in, choose a workspace and run your first agent.</p>
+        <a class="btn btn-primary" href="/app/">Launch DHIRA</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>© 2026 DHIRA. All rights reserved.</span>
+      <div class="footer-links">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/app/">App</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

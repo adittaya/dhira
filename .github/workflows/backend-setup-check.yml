@@ -1,0 +1,259 @@
+name: Backend setup & startup check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".devcontainer/**"
+      - "scripts/ci/**"
+      - ".github/workflows/backend-setup-check.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".devcontainer/**"
+      - "scripts/ci/**"
+      - ".github/workflows/backend-setup-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-setup-check-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  APP_ENVIRONMENT: "ci"
+  LOG_LEVEL: "INFO"
+  API_PORT: "8000"
+  AGENT_HARNESS: "inprocess"
+  STORAGE_BACKEND: "local"
+  DEV_AUTH_ENABLED: "true"
+  ANTIGRAVITY_NATIVE_STORAGE: "false"
+  DATABASE_URL_OVERRIDE: "sqlite:////tmp/dhira-ci/backend.sqlite"
+  STORAGE_LOCAL_DIR: "/tmp/dhira-ci/storage"
+  ANTIGRAVITY_APP_DATA_DIR: "/tmp/dhira-ci/antigravity"
+  # Mocked CI-only values. No production credentials are referenced or required.
+  BACKEND_AUTH_TOKEN: "ci-test-backend-token-not-a-secret"
+  ADMIN_TOKEN: "ci-test-admin-token-not-a-secret"
+  SCHEDULER_TICK_TOKEN: "ci-test-scheduler-token-not-a-secret"
+  MCP_SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+  ADMIN_ALLOWED_EMAILS: "ci-admin@example.test"
+  NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321"
+  SUPABASE_URL: "http://localhost:54321"
+  # Explicitly blank real-secret flat keys so CI never consumes a real secret.
+  SUPABASE_ACCESS_TOKEN: ""
+  SUPABASE_SERVICE_ROLE_KEY: ""
+  SUPABASE_ANON_KEY: ""
+  SUPABASE_DATABASE_PASSWORD: ""
+  SUPABASE_JWT_SECRET: ""
+  CLOUDFLARE_ACCESS_TOKEN: ""
+  RENDER_ACCESS_TOKEN: ""
+  NVIDIA_API_KEY: ""
+  GOOGLE_OAUTH_CLIENT_ID: ""
+  GOOGLE_OAUTH_CLIENT_SECRET: ""
+  GOOGLE_DRIVE_API_KEY: ""
+  TIGRIS_ACCESS_KEY_ID: ""
+  TIGRIS_SECRET_ACCESS_KEY: ""
+
+jobs:
+  backend-setup:
+    name: Backend setup, migrations & startup (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Prepare isolated test workspace
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dhira-ci-logs" /tmp/dhira-ci/storage
+          {
+            echo "[$(date -u +%FT%TZ)] CI environment initialized"
+            echo "Repository: ${GITHUB_REPOSITORY:-unknown} @ ${GITHUB_SHA:-unknown}"
+            echo "Runner: ${RUNNER_OS:-unknown} ${RUNNER_ARCH:-unknown}"
+            echo "Python: $(python3 --version 2>&1) at $(command -v python3)"
+            echo "Isolated database: ${DATABASE_URL_OVERRIDE}"
+            echo "Isolated storage: ${STORAGE_LOCAL_DIR}"
+            echo "Mocked CI credentials only; production Codespaces are not contacted."
+          } | tee "$RUNNER_TEMP/dhira-ci-logs/00-environment.log"
+
+      - name: "Stage 1: Run Codespaces setup script"
+        id: setup
+        run: |
+          bash scripts/ci/run_stage.sh \
+            "Setup script (backend/scripts/setup.sh --with-dev)" \
+            "$RUNNER_TEMP/dhira-ci-logs/01-setup.log" -- \
+            bash backend/scripts/setup.sh --with-dev
+
+      - name: "Stage 2: Dependency, import and configuration checks"
+        id: deps
+        run: |
+          bash scripts/ci/run_stage.sh \
+            "Dependency, import and configuration checks" \
+            "$RUNNER_TEMP/dhira-ci-logs/02-deps.log" -- \
+            bash scripts/ci/verify_runtime.sh
+
+      - name: "Stage 3a: PostgreSQL migration logic (fresh + idempotent re-run)"
+        id: pg_migrations
+        run: |
+          bash scripts/ci/run_stage.sh \
+            "PostgreSQL migration logic (fresh + idempotent re-run)" \
+            "$RUNNER_TEMP/dhira-ci-logs/03-postgres-migrations.log" -- \
+            bash scripts/ci/verify_postgres_migrations.sh
+
+      - name: "Stage 3b: Migration unit tests (isolated SQLite)"
+        id: migration_tests
+        run: |
+          bash scripts/ci/run_stage.sh \
+            "Migration unit tests (isolated SQLite)" \
+            "$RUNNER_TEMP/dhira-ci-logs/04-migration-tests.log" -- \
+            bash -c 'set -euo pipefail; cd backend; .venv/bin/python -m app.migrations; .venv/bin/python -m pytest tests/test_migrations.py -q'
+
+      - name: "Stage 4: Start FastAPI and verify health + restart"
+        id: startup
+        run: |
+          bash scripts/ci/run_stage.sh \
+            "FastAPI startup, /health, /ready and restart" \
+            "$RUNNER_TEMP/dhira-ci-logs/05-startup.log" -- \
+            bash scripts/ci/check_startup.sh
+
+      - name: Write job summary
+        if: always()
+        env:
+          SETUP_OUTCOME: ${{ steps.setup.outcome }}
+          DEPS_OUTCOME: ${{ steps.deps.outcome }}
+          PG_MIGRATIONS_OUTCOME: ${{ steps.pg_migrations.outcome }}
+          MIGRATION_TESTS_OUTCOME: ${{ steps.migration_tests.outcome }}
+          STARTUP_OUTCOME: ${{ steps.startup.outcome }}
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          log_dir = Path(os.environ["RUNNER_TEMP"]) / "dhira-ci-logs"
+          log_dir.mkdir(parents=True, exist_ok=True)
+          artifact_name = (
+              f"backend-setup-logs-{os.environ.get('GITHUB_RUN_ID', 'local')}"
+              f"-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
+          )
+          stages = [
+              (
+                  "1. Setup script (`backend/scripts/setup.sh --with-dev`)",
+                  os.environ.get("SETUP_OUTCOME", "unknown"),
+                  "01-setup.log",
+              ),
+              (
+                  "2. Dependency, import and configuration checks",
+                  os.environ.get("DEPS_OUTCOME", "unknown"),
+                  "02-deps.log",
+              ),
+              (
+                  "3a. PostgreSQL migrations (fresh + idempotent re-run)",
+                  os.environ.get("PG_MIGRATIONS_OUTCOME", "unknown"),
+                  "03-postgres-migrations.log",
+              ),
+              (
+                  "3b. Migration unit tests (isolated SQLite)",
+                  os.environ.get("MIGRATION_TESTS_OUTCOME", "unknown"),
+                  "04-migration-tests.log",
+              ),
+              (
+                  "4. FastAPI startup, `/health`, `/ready` and restart",
+                  os.environ.get("STARTUP_OUTCOME", "unknown"),
+                  "05-startup.log",
+              ),
+          ]
+          status_icons = {
+              "success": "✅ success",
+              "failure": "❌ failure",
+              "skipped": "⏭️ skipped",
+              "cancelled": "🚫 cancelled",
+          }
+          failed = next(
+              (
+                  (name, outcome, log_name)
+                  for name, outcome, log_name in stages
+                  if outcome not in {"success", "skipped"}
+              ),
+              None,
+          )
+          overall = "✅ passed" if all(outcome == "success" for _, outcome, _ in stages) else "❌ failed"
+          lines = [
+              "## DHIRA backend setup & startup check",
+              "",
+              f"**Overall:** {overall}",
+              "",
+              f"**Failing stage:** {failed[0] if failed else 'none'}",
+              "",
+              f"- Commit: `{os.environ.get('GITHUB_SHA', 'unknown')}`",
+              "- Runner: `ubuntu-latest` (direct Ubuntu runner, no Docker build)",
+              "- Test environment: isolated SQLite + runner-local PostgreSQL, mocked test credentials only",
+              "- Production Codespaces: **not created, started, stopped, or modified**",
+              f"- Preserved logs artifact: `{artifact_name}` (files from `dhira-ci-logs/`)",
+              "",
+              "| Stage | Result | Timestamped log |",
+              "| --- | --- | --- |",
+          ]
+          for name, outcome, log_name in stages:
+              lines.append(f"| {name} | {status_icons.get(outcome, outcome)} | `{log_name}` |")
+          lines.append("")
+          if failed:
+              name, _, log_name = failed
+              log_path = log_dir / log_name
+              lines += [f"### Failure output — {name}", ""]
+              if log_path.exists():
+                  content = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  tail = content[-120:]
+                  failure_output = "\n".join(tail)
+                  (log_dir / "failure-output.txt").write_text(
+                      f"Stage: {name}\n\n{failure_output}\n", encoding="utf-8"
+                  )
+                  lines += [
+                      f"<details><summary>Last {len(tail)} lines of `{log_name}`</summary>",
+                      "",
+                      "~~~text",
+                      failure_output,
+                      "~~~",
+                      "",
+                      "</details>",
+                      "",
+                  ]
+              else:
+                  lines += [f"Log file `{log_name}` was not created.", ""]
+
+          summary = "\n".join(lines) + "\n"
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as handle:
+              handle.write(summary)
+          print(summary)
+          if failed:
+              print(f"::error title=Backend setup check failed::Failing stage: {failed[0]}")
+          PY
+
+      - name: Upload setup and startup logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dhira-ci-logs/
+          if-no-files-found: warn
+          retention-days: 14

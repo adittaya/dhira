@@ -1,0 +1,47 @@
+{
+  "name": "DHIRA Python AI Backend",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "ms-python.debugpy"
+      ]
+    }
+  },
+  "forwardPorts": [8765, 8001],
+  "portsAttributes": {
+    "8001": {
+      "label": "DHIRA Backend API",
+      "protocol": "http",
+      "autoForward": true,
+      "visibility": "public"
+    },
+    "8765": {
+      "label": "AI Command Gateway",
+      "protocol": "http",
+      "autoForward": true,
+      "visibility": "private"
+    }
+  },
+  "remoteEnv": {
+    "API_PORT": "8001"
+  },
+  // Codespace secret (set in GitHub repository settings → Codespaces → Secrets):
+  // GITHUB_ADMIN_TOKEN — admin GitHub PAT for git pull from private repo.
+  // Do NOT set here; set via GitHub UI. Used by codespace-start.sh for authentication.
+  // No token values are stored in this file.
+  "postCreateCommand": "bash ${containerWorkspaceFolder}/backend/scripts/setup.sh",
+  "postStartCommand": "bash ${containerWorkspaceFolder}/backend/scripts/codespace-start.sh",
+  "features": {
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
+  }
+  // Deploy-time (owner) configuration: set the public control-plane URL as a
+  // runtime environment value so the Codespace can enroll with the credential
+  // broker, e.g. "remoteEnv": { "CONTROL_PLANE_URL": "https://<worker>.workers.dev" }.
+  // No secrets belong here — credentials are brokered at runtime
+  // (see docs/architecture/credential-broker.md).
+}

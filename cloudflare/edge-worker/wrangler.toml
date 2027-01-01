@@ -1,0 +1,41 @@
+name = "dhira-edge"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+# Thin public edge worker for DHIRA.
+# - /api/v1/infra/* -> control plane (bootstrap, discovery, admin APIs)
+# - public routes + /api/v1/automations/* -> optional active Codespace backend
+# - chat / SSE / inference / messages / agent-runs are NEVER proxied
+# - no token issuance, no hardcoded backend URLs, no secrets in source
+# Deploy: npx wrangler deploy
+
+[vars]
+# URL of the control plane Worker
+CONTROL_PLANE_URL = "https://dhira-control.adityahalder829.workers.dev"
+# Supabase project URL (proxied via /auth/v1/* to hide the *.supabase.co
+# domain from the browser during Google OAuth).
+SUPABASE_PROJECT_URL = "https://qzuhxpgphlnzfrrlvggq.supabase.co"
+# Optional active Codespace backend URL for public routes + automations.
+CODESPACE_URL = "https://supreme-space-couscous-wwpq6jrpv563gjvv-8001.app.github.dev"
+
+# Auto-wake: GitHub Codespaces integration.
+# When the backend Codespace is sleeping, the Worker starts it on demand.
+CODESPACE_NAME = "supreme-space-couscous-wwpq6jrpv563gjvv"
+GITHUB_REPO_OWNER = "adittaya"
+GITHUB_REPO_NAME = "dhira"
+AUTO_WAIT_BACKEND_SECONDS = "120"
+
+# Optional comma-separated CORS origin allowlist (e.g. "https://dhira.pages.dev")
+# ALLOWED_ORIGINS = ""
+# Optional rate limiting tunables
+# RATE_LIMIT_MAX_REQUESTS = "120"
+# RATE_LIMIT_WINDOW_SECONDS = "60"
+
+# Optional KV for per-IP rate limiting:
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = ""
+
+[observability]
+enabled = true

@@ -1,0 +1,18 @@
+{
+  "name": "dhira-control",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DHIRA Cloudflare control plane — Codespace lifecycle, token issuance, health monitoring",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240919.0",
+    "typescript": "^5.5.0",
+    "wrangler": "^3.114.17"
+  }
+}

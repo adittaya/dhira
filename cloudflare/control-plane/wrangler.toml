@@ -1,0 +1,69 @@
+name = "dhira-control"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# KV namespace for runner registry, token sessions, config cache
+[[kv_namespaces]]
+binding = "CONFIG_KV"
+id = "cc1bd46b59e24d518b727c31c7f3a09c"
+
+# Durable Object namespace for runner coordination
+[[durable_objects.bindings]]
+name = "RUNNER_DO"
+class_name = "RunnerCoordinator"
+
+# Durable Object namespace for scheduling coordination (duplicate prevention)
+[[durable_objects.bindings]]
+name = "SCHEDULER_DO"
+class_name = "SchedulerCoordinator"
+
+# Durable Object namespace for centralized Codespace fleet coordination
+[[durable_objects.bindings]]
+name = "FLEET_DO"
+class_name = "CodespaceFleetCoordinator"
+
+# Migration: add SchedulerCoordinator Durable Object class (free tier requires new_sqlite_classes)
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["SchedulerCoordinator"]
+
+# Migration: add CodespaceFleetCoordinator Durable Object class
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["CodespaceFleetCoordinator"]
+
+# Cron trigger: every minute for due-work reconciliation
+[[triggers]]
+crons = ["* * * * *", "*/5 * * * *"]
+
+[vars]
+CONTROL_PLANE_URL = ""
+BACKEND_AUTH_TOKEN_TTL_SECONDS = "3600"
+# TTL (seconds) for Codespace runtime enrollment tokens (credential broker).
+RUNTIME_TOKEN_TTL_SECONDS = "3600"
+GITHUB_REPOSITORY = "adittaya/dhira"
+GITHUB_CODESPACE_BRANCH = "main"
+GITHUB_CODESPACE_MACHINE = "basicLinux32gb"
+PROVISIONING_TIMEOUT_SECONDS = "900"
+IDLE_GRACE_MINUTES = "15"
+# GitHub PATs are Worker secrets only (never vars/source):
+#   wrangler secret put GITHUB_TOKEN_1
+#   wrangler secret put GITHUB_TOKEN_2
+# Required secrets: GITHUB_TOKEN_N, SUPABASE_JWT_SECRET or
+# SUPABASE_URL + SUPABASE_ANON_KEY (user JWT validation), SCHEDULER_TOKEN.
+# Recommended secrets (Codespaces never hold ADMIN_TOKEN):
+#   CONTROL_SIGNING_KEY   - Ed25519 private key, base64 PKCS8; signs manager->backend
+#                           control assertions (X-Control-Assertion). Generate with:
+#                           openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0
+#   VAULT_ENCRYPTION_KEY  - master material for the credential vault (AES-256-GCM);
+#                           falls back to GITHUB_CONFIG_ENCRYPTION_KEY then ADMIN_TOKEN.
+# Optional: BOOTSTRAP_ALLOWED_EMAILS (comma-separated), CONTROL_SIGNING_KEY_ID.
+# Legacy: ADMIN_TOKEN still unlocks admin APIs and the legacy control-plane ->
+# backend bearer fallback when CONTROL_SIGNING_KEY is not configured.
+
+# Shared secret for scheduler dispatch endpoints (control plane <-> backend)
+# Set via: wrangler secret put SCHEDULER_TOKEN
+
+[observability]
+enabled = true

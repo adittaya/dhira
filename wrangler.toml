@@ -1,0 +1,8 @@
+name = "dhira"
+compatibility_date = "2026-01-01"
+
+# Cloudflare Pages output: static landing at / and Flutter app at /app/.
+# Assemble pages-dist/ as described in landing/README.md, then deploy with:
+#   wrangler pages deploy pages-dist --project-name=dhira
+# Deploy inputs are injected at build time with --dart-define (see
+# flutter/README.md). No server secrets are ever part of this build.

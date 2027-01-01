@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0e10">
+  <meta name="description" content="DHIRA privacy policy — what we collect, how we use it, and your choices.">
+  <title>Privacy Policy — DHIRA</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <nav class="container nav" aria-label="Main navigation">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">VA</span>
+        <span>DHIRA</span>
+      </a>
+      <div class="nav-links">
+        <a href="/#features">Features</a>
+        <a href="/#security">Security</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+      </div>
+      <a class="btn btn-primary btn-small" href="/app/">Launch app</a>
+    </nav>
+  </header>
+
+  <main class="container legal">
+    <header class="legal-header">
+      <span class="eyebrow">Legal</span>
+      <h1>Privacy Policy</h1>
+      <p>Last updated: 19 December 2026</p>
+    </header>
+
+    <div class="notice">
+      This policy describes the default deployment architecture and retention periods used
+      by DHIRA.
+    </div>
+
+    <h2>1. Who we are</h2>
+    <p>
+      DHIRA is an agent workspace operated by the owner of this deployment.
+      In this policy, “we”, “us” and “our” mean that operator. This product is provided
+      for use inside workspaces created by you or your organisation.
+    </p>
+    <p>
+      <strong>Contact:</strong> use the support channel listed in your workspace settings,
+      or contact the owner of this deployment.
+    </p>
+
+    <h2>2. Information we process</h2>
+    <p>We process only what is needed to run the workspace and the agents you configure:</p>
+    <ul>
+      <li><strong>Account data:</strong> email address, user identifier and authentication metadata from Supabase Auth.</li>
+      <li><strong>Workspace data:</strong> workspace and organisation names, membership and role information.</li>
+      <li><strong>Content you provide:</strong> chat messages, agent and skill definitions, prompts, files and knowledge sources you select.</li>
+      <li><strong>Connector data:</strong> tool configurations, encrypted secrets you submit, and the minimum data returned by tools you enable.</li>
+      <li><strong>Run data:</strong> agent status, usage counters, audit events, approval decisions and scheduled-task history.</li>
+      <li><strong>Technical data:</strong> request metadata, correlation IDs and error information needed to operate and debug the service.</li>
+    </ul>
+
+    <h2>3. How we use information</h2>
+    <p>We use this information to:</p>
+    <ul>
+      <li>authenticate you and keep workspaces separated;</li>
+      <li>create, run and resume agent workflows;</li>
+      <li>apply your tool permissions and approval decisions;</li>
+      <li>store usage, audit and scheduling records;</li>
+      <li>maintain security, investigate incidents and prevent abuse;</li>
+      <li>improve the product without exposing private workspace content in logs or client-facing endpoints.</li>
+    </ul>
+    <p>
+      We do not sell your personal information. We do not use your workspace content to
+      train models.
+    </p>
+
+    <h2>4. Model and provider processing</h2>
+    <p>
+      Agent runs send the minimum necessary prompt context to NVIDIA NIM, the configured
+      model provider. Retrieved files, tool output and connector data are treated as
+      untrusted content, not instructions. Provider calls are metered per workspace.
+    </p>
+
+    <h2>5. Google Drive and third-party tools</h2>
+    <p>
+      If you connect Google Drive, access is limited to the files you explicitly select
+      and the <code>drive.file</code> scope. We request only the access needed for that
+      connection. Other MCP tools process data only when enabled by your workspace and
+      allowed by the agent’s tool policy. High-impact calls require approval.
+    </p>
+    <p>
+      Third-party providers process data under their own terms. We do not place provider
+      secrets in the browser, source code or public endpoints.
+    </p>
+
+    <h2 id="security">6. Security</h2>
+    <ul>
+      <li>All API routes are under <code>/api/v1</code> and enforce workspace membership before ID lookups.</li>
+      <li>Secrets are stored server-side; connector and MCP secrets are encrypted before persistence.</li>
+      <li>MCP endpoints must use Streamable HTTP over HTTPS and are checked for unsafe destinations.</li>
+      <li>Run event streams emit status and usage only, never private tool arguments.</li>
+      <li>Error envelopes are uniform and omit secrets and stack traces.</li>
+    </ul>
+    <p>
+      No system is perfectly secure. You are responsible for managing account access,
+      reviewing approvals and configuring your deployment safely.
+    </p>
+
+    <h2>7. Cookies and local storage</h2>
+    <p>
+      The static landing pages do not use advertising or analytics cookies. The Flutter
+      app stores authentication session information locally using secure storage where
+      available. We do not use cross-site trackers.
+    </p>
+
+    <h2>8. Retention</h2>
+    <p>
+      Workspace content and run history remain available while your account and workspace
+      are active. Audit, usage and approval records may be retained for operational and
+      security purposes. Exact retention periods depend on the operator’s deployment
+      configuration and applicable law.
+    </p>
+
+    <h2>9. Your choices and rights</h2>
+    <p>Depending on your location, you may have rights to access, correct, export or delete your data. You can:</p>
+    <ul>
+      <li>request removal of knowledge sources from the Knowledge screen;</li>
+      <li>disable connectors and MCP tools for a workspace or agent;</li>
+      <li>ask the operator to delete your account or workspace data;</li>
+      <li>review activity in the Audit and Usage screens.</li>
+    </ul>
+
+    <h2>10. Children</h2>
+    <p>
+      DHIRA is not directed to children under 13, and we do not knowingly collect
+      their personal information.
+    </p>
+
+    <h2>11. Changes</h2>
+    <p>
+      We may update this policy as the product changes. The “Last updated” date at the
+      top will reflect the current version. Material changes should be communicated
+      through your workspace.
+    </p>
+
+    <h2>12. Contact</h2>
+    <p>
+      For privacy questions or requests, use the support channel in your workspace or
+      contact the owner of this deployment.
+    </p>
+
+    <p><a href="/">← Back to home</a></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>© 2026 DHIRA. All rights reserved.</span>
+      <div class="footer-links">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/app/">App</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

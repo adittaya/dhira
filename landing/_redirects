@@ -1,0 +1,4 @@
+# Serve Flutter app at /auth/callback so Google OAuth callback works
+# The browser URL stays as /auth/callback (Flutter detects it and exchanges the code),
+# but the content is served from /app/ (the Flutter build output).
+/auth/callback  /app/  200

@@ -1,0 +1,1 @@
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS antigravity_conversation_id VARCHAR(64);

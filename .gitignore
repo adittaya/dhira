@@ -1,0 +1,69 @@
+# DHIRA — never commit secrets or local state.
+
+# Active credentials / environment (owner fills locally — never commit real values)
+credential.json
+.env
+real.env
+.env.*
+!.env.example
+CLOUDFLARE.env
+GITHUB_AND_CODESPACE.env
+SUPABASE.env
+SUPABASE_CLI_ACCESS_TOKEN.env
+TIGRIS_STORAGE.env
+render_access_token.env
+.env.example.cloudflare
+.env.example.codespace
+
+# Local data, logs, caches
+*.log
+logs/
+data/
+.local-storage/
+-p/
+tmp/
+.cache/
+.wrangler/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+pages-dist/
+
+# Python / Node / Flutter build output
+.venv
+venv/
+env/
+node_modules
+dist/
+build/
+.dart_tool
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+*.egg-info/
+
+# Local helper scripts / generated artifacts (keep credentials/data untouched)
+upload_server.py
+worker-configuration.d.ts
+upload.sh
+backend/dhira_backend.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Blueprint archive is the source artifact; extracted working copy is generated
+DHIRA_BLUEPRINT/
+DHIRA_PROJECT_BLUEPRINT.zip
+Superbase_and_storage.env
+new_client_ID.json
+new_client_ID.json

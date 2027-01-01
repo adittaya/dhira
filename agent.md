@@ -211,10 +211,41 @@ Two services are defined:
    - Publish: `apps/dhira-web/dist`
    - Proxies API to backend via `VITE_API_BASE_URL`
 
-### Required Render environment variables
+## Render Deployment — Secure Credential Handling
 
-Set these in the Render dashboard (not committed):
+### Service Status (live)
+- **Service ID**: `srv-dcrg2lu8bjmc739krar0`
+- **Service Name**: `dhira`
+- **URL**: `https://dhira-cr7u.onrender.com`
+- **Region**: oregon
+- **Plan**: free
+- **Runtime**: node
+- **Repo**: `https://github.com/adittaya/dhira.git`
+- **Branch**: main
+- **AutoDeploy**: yes (trigger: commit)
 
+### Current Issue
+All 3 recent deploys are `build_failed`. Likely causes:
+1. Required secret env vars not set in Render dashboard (Supabase, Tigris, GitHub tokens)
+2. Build command issues with `esbuild` ignored builds (fixed with `--verify-peer-dependencies=false`)
+3. Missing Supabase tables
+
+### Secure Credential Handling (per Render Guide)
+
+**Render `sync: false` behavior:**
+- `sync: false` prompts for the value **only during initial Blueprint creation**
+- For **existing services**, `sync: false` variables are **ignored** during Blueprint updates
+- Secrets must be set **manually in the Render Dashboard** → Service → Environment tab
+- Never commit secret values to `render.yaml` or git
+
+**Variables from `render_access_token.env` (secure — values never printed):**
+| Variable Name | Source | Set In |
+|--------------|--------|--------|
+| `RENDER_ACCESS_TOKEN` | `render_access_token.env` | Render Dashboard → Environment |
+| `SERVICE_ID` | `render_access_token.env` | Render Dashboard → Environment |
+| `RENDER_BACKEND_URL` | `render_access_token.env` | Render Dashboard → Environment |
+
+**All `sync: false` variables (set in Render Dashboard, never committed):**
 | Variable | Source | Notes |
 |----------|--------|-------|
 | `SUPABASE_URL` | `.env.render.example` | Required |
@@ -224,20 +255,96 @@ Set these in the Render dashboard (not committed):
 | `TIGRIS_ACCESS_KEY_ID` | `.env.render.example` | Required |
 | `TIGRIS_SECRET_ACCESS_KEY` | `.env.render.example` | Required |
 | `TIGRIS_BUCKET` | `.env.render.example` | Required |
+| `RENDER_ACCESS_TOKEN` | `render_access_token.env` | Render only — never in Codespaces |
+| `SERVICE_ID` | `render_access_token.env` | Render only |
+| `RENDER_BACKEND_URL` | `render_access_token.env` | Render only |
 | `GITHUB_ADMIN_TOKEN` | `.env.render.example` | Render only — Codespace fleet mgmt |
-| `GITHUB_CODESPACE_TOKEN_1..N` | `.env.render.example` | One per Codespace account |
-| `VITE_AUTH_BASE_URL` | Frontend service | Cloudflare auth proxy URL |
-| `VITE_GOOGLE_CLIENT_ID` | Frontend service | Google OAuth client ID (public) |
+| `GITHUB_CODESPACE_TOKEN_1..3` | `.env.render.example` | One per Codespace account |
 
-### Deploy steps
+**Security rules (strict):**
+1. Never print or log token values
+2. Never commit `.env` files or real credentials to git
+3. Set `sync: false` vars in Render Dashboard → Environment tab
+4. Use `Import from .env` in Render Dashboard for bulk import (if needed)
+5. Google OAuth credentials (`GOOGLE_CLIENT_SECRET`) — Cloudflare ONLY, never in Render
 
-1. Connect `https://github.com/adittaya/dhira.git` to Render
-2. Create "Web Service" from `render.yaml` (blueprint) or manually
-3. Set all `sync: false` env vars in Render dashboard
-4. Set frontend env vars (`VITE_API_BASE_URL`, `VITE_AUTH_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`)
-5. Disable auto-deploy until tested (`autoDeploy: false` in render.yaml)
-6. Create Supabase tables before first deploy
-7. Enable auto-deploy after testing
+### Deploy Steps
+
+1. **Fix build**: Push latest `render.yaml` (commit `5e4fdf0`) — already pushed
+2. **Set secrets in Render Dashboard**:
+   - Go to `https://dashboard.render.com/web/srv-dcrg2lu8bjmc739krar0`
+   - Click **Environment** tab
+   - Add all `sync: false` variables with correct values
+   - Click **Save Changes** → triggers redeploy
+3. **Create Supabase tables** before deploy succeeds
+4. **Manual Deploy**: Click **Manual Deploy** → **Deploy latest commit**
+5. **Verify**: `https://dhira-cr7u.onrender.com/health`
+
+### render.yaml Configuration
+
+Backend-only service (no frontend on Render):
+- `runtime: node` (Render spec — NOT `env: node`)
+- `plan: free`, `region: oregon`
+- `buildCommand: pnpm install --verify-peer-dependencies=false && pnpm run build`
+- `startCommand: node apps/dhira-backend/dist/index.js`
+- `healthCheckPath: /health`
+- `autoDeploy: false`
+
+## Render Deployment — Previous Status (archived)
+
+| Deploy ID | Status | Trigger | Commit |
+|-----------|--------|---------|--------|
+| dep-dcrg83gjo6nc73b9vlb0 | build_failed | new_commit | Fix render.yaml for Render Blueprint spec |
+| dep-dcrg6hc0916s73bkp5kg | build_failed | new_commit | Remove frontend from Render deployment |
+| dep-dcrg49m7bikc73el4po0 | build_failed | new_commit | Add render_access_token.env variables |
+
+## Frontend (apps/dhira-web)
+
+Built on DeepSeek Harness web app patterns (Vite + React + React Router), rebranded from DeepSeek Harness to Dhira.
+
+### Frontend structure
+```
+apps/dhira-web/
+├── package.json              # Vite + React + React Router
+├── vite.config.ts            # Vite config with API proxy
+├── tsconfig.json             # TypeScript config
+├── index.html                # Entry HTML with Dhira branding
+├── .env.example              # Frontend env placeholders (committed)
+├── public/
+│   └── favicon.svg           # Dhira favicon
+└── src/
+    ├── main.tsx              # React entry with Dhira branding CSS vars
+    ├── App.tsx               # Routing with protected routes
+    ├── index.css             # Dhira-branded styles (slate + cyan palette)
+    ├── config/
+    │   └── branding.ts       # Dhira brand config (colors, fonts, spacing)
+    ├── lib/
+    │   ├── api.ts            # Backend API client (all Dhira endpoints)
+    │   └── auth.ts           # Google Sign-In helpers, session management
+    ├── components/
+    │   ├── Navbar.tsx        # Top nav with Dhira branding, logout
+    │   └── GoogleLoginButton.tsx  # Google Identity Services SDK button
+    └── pages/
+        ├── Login.tsx         # Google login page (client-side SDK)
+        ├── Dashboard.tsx     # Worker health overview & stats
+        ├── Workers.tsx       # Worker list table
+        ├── Storage.tsx       # Tigris presigned upload/download URLs
+        └── Settings.tsx      # Config & security info
+```
+
+### Google OAuth security
+- `GOOGLE_CLIENT_ID` (public) — exposed via `VITE_GOOGLE_CLIENT_ID` for Google Sign-In SDK
+- `GOOGLE_CLIENT_SECRET` — **Cloudflare only**, never in frontend, Render, or Codespaces
+- Token exchange happens via Cloudflare auth proxy (`/auth/google/verify`)
+
+### Frontend routes
+| Route | Component | Auth required |
+|-------|-----------|---------------|
+| `/login` | Login | No |
+| `/` | Dashboard | Yes |
+| `/workers` | Workers | Yes |
+| `/storage` | Storage | Yes |
+| `/settings` | Settings | Yes |
 
 ## Implementation Stages
 
@@ -264,10 +371,10 @@ Set these in the Render dashboard (not committed):
 - `workers`, `tasks`, `worker_leases`, `github_accounts`, `repo_versions`
 
 ## Next Immediate Steps
-1. Create Supabase tables (see schema in agent.md)
-2. Connect repo to Render and deploy from `render.yaml`
-3. Set Render environment variables from `.env.render.example`
-4. Configure Cloudflare auth proxy for Google OAuth
-5. Test build in temp directory (`pnpm run build`)
+1. Set all `sync: false` env vars in Render Dashboard → Environment tab
+2. Create Supabase tables (see schema in agent.md)
+3. Manual Deploy latest commit on Render
+4. Verify `https://dhira-cr7u.onrender.com/health`
+5. Configure Cloudflare auth proxy for Google OAuth
 6. Test health endpoint and worker registration
 7. Document remaining manual configuration requirements

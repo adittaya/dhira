@@ -261,6 +261,10 @@ All 3 recent deploys are `build_failed`. Likely causes:
 | `RENDER_BACKEND_URL` | `render_access_token.env` | Render only |
 | `GITHUB_ADMIN_TOKEN` | `.env.render.example` | Render only — Codespace fleet mgmt |
 | `GITHUB_CODESPACE_TOKEN_1..3` | `.env.render.example` | One per Codespace account |
+| `GITHUB_CODESPACE_USERNAME_1..3` | `.env.render.example` | One per Codespace account |
+| `CODESPACE_1_ID`, `CODESPACE_1_URL`, `CODESPACE_1_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
+| `CODESPACE_2_ID`, `CODESPACE_2_URL`, `CODESPACE_2_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
+| `CODESPACE_3_ID`, `CODESPACE_3_URL`, `CODESPACE_3_GITHUB_TOKEN` | `.env.render.example` | Codespace instance details |
 
 **Security rules (strict):**
 1. Never print or log token values

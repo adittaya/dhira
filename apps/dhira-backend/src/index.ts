@@ -85,7 +85,8 @@ function parseCodespaceAccounts(): Array<{
     const token = process.env[`GITHUB_CODESPACE_TOKEN_${index}`]
     if (!token) break
     const username = process.env[`GITHUB_CODESPACE_USERNAME_${index}`] || `codespace-${index}`
-    accounts.push({ accountId: `codespace-${index}`, token, githubUsername: username })
+    const accountId = process.env.CODESPACE_NAME ?? `codespace-${index}`
+accounts.push({ accountId, token, githubUsername: username })
     index++
     if (index > 100) break // safety cap
   }

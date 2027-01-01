@@ -3,7 +3,7 @@
  * Endpoints match the backend routes defined in apps/dhira-backend/src/index.ts.
  */
 
-const API_BASE = (typeof window !== 'undefined' && (window as any).__DHIRA_API_BASE__) || '/api'
+const API_BASE = (typeof window !== 'undefined' && (window as any).__DHIRA_API_BASE__) || ''
 
 export type Worker = {
   worker_id: string

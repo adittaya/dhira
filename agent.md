@@ -385,19 +385,53 @@ Variable names from `SUPABASE_CLI_ACCESS_TOKEN.env`:
 |---------------|
 | `SUPABASE_ACCESS_TOKEN` |
 
-### Supabase CLI Access Token
+### Supabase Credentials (variable names only — values never printed)
 
-The Supabase CLI access token (`SUPABASE_ACCESS_TOKEN` from `SUPABASE_CLI_ACCESS_TOKEN.env`) was used to:
-1. Authenticate with `supabase login` — ✅ successful
-2. Run `supabase db query --file` with `--remote` and `--yes` — ❌ 403 insufficient privileges
+From `SUPABASE.env`:
+| Variable Name |
+|---------------|
+| `DATABASE_PASSWORD` |
+| `NEXT_PUBLIC_SUPABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| `SUPABASE_SERVICE_ROLE_KEY` |
+| `SUPABASE_ACCESS_TOKEN` |
 
-The CLI token authenticates but does **not** have sufficient privileges to run SQL on project `bgyebnjrrkifaqdylxry`. The SQL must be run manually in Supabase SQL Editor.
+From `SUPABASE_CLI_ACCESS_TOKEN.env`:
+| Variable Name |
+|---------------|
+| `SUPABASE_ACCESS_TOKEN` |
 
-### Running SQL on Supabase
+### Running SQL Remotely on Supabase — Research Results
 
-Supabase does **not** support raw SQL execution directly via the Python client (`supabase-py`). Run SQL in Supabase SQL Editor at https://app.supabase.com/project/_/sql
+Four methods were investigated for running SQL remotely on Supabase:
 
-Direct PostgreSQL connection (psycopg2) using `DATABASE_PASSWORD` from `SUPABASE.env` was attempted — connection failed because the Supabase instance (`db.bgyebnjrrkifaqdylxry.supabase.co`) only resolves to an IPv6 address which this environment cannot reach. SQL must be run manually in Supabase SQL Editor.
+#### Method 1: Supabase Management API (`POST /v1/projects/{ref}/database/query`)
+**Endpoint:** `https://api.supabase.com/v1/projects/{ref}/database/query`
+**Auth:** Bearer token (PAT/OAuth with `database:write` scope)
+**Result:** ❌ 403 Forbidden — token lacks `database:write` scope
+**Docs:** https://supabase.com/docs/reference/api/v1-run-a-query
+
+#### Method 2: Supabase Management API (read-only) (`POST /v1/projects/{ref}/database/query/read-only`)
+**Result:** ❌ 403 Forbidden — token lacks `database:read` scope
+
+#### Method 3: Supabase CLI (`supabase db query --file --remote  --yes`)
+**Result:** ❌ 403 — insufficient privileges to access the project endpoint
+
+#### Method 4: Direct PostgreSQL (psycopg2 with `DATABASE_PASSWORD`)
+**Result:** ❌ Connection failed — Supabase instance resolves to IPv6 only, unreachable from this environment
+
+#### Method 5: supabase-py `rpc('execute_sql', ...)`
+**Result:** ❌ `execute_sql` function doesn't exist in the database
+
+#### Method 6: supabase-py Data API (`table().select()`)
+**Result:** ❌ Tables don't exist yet; Data API only works on existing tables
+
+### Conclusion
+
+**No programmatic method succeeded.** The access tokens available do not have the `database:read`/`database:write` scopes required by the Management API. Direct PostgreSQL is unreachable (IPv6). The `execute_sql` RPC function doesn't exist.
+
+**SQL must be run manually in Supabase SQL Editor:**
+https://app.supabase.com/project/_/sql
 
 ### SQL to create Dhira tables
 

@@ -12,9 +12,14 @@ if [ -n "$GITHUB_ADMIN_TOKEN" ]; then
   echo "Git authentication configured"
 fi
 
+cd /workspaces/dhira
+
+# Pull latest code from GitHub repository
+echo "Pulling latest code from GitHub repository..."
+git pull --ff-only origin main || echo "WARNING: git pull failed, continuing with current code"
+
 # Install npm dependencies
 echo "Installing npm dependencies..."
-cd /workspaces/dhira
 pnpm install --frozen-lockfile
 
 # Build TypeScript packages

@@ -19,7 +19,7 @@ CURRENT_SHA=$(git rev-parse HEAD)
 echo "Current commit: $CURRENT_SHA"
 
 # Pull latest changes from main
-echo "Pulling latest changes from adittaya/dhira..."
+echo "Pulling latest changes from GitHub repository..."
 git pull --ff-only origin main || {
   echo "WARNING: git pull failed, continuing with current code"
 }
@@ -33,6 +33,8 @@ if [ "$CURRENT_SHA" != "$NEW_SHA" ]; then
   echo "Code changed. Re-installing dependencies..."
   pnpm install --frozen-lockfile || pnpm install
   echo "Dependencies updated"
+  echo "Rebuilding TypeScript packages..."
+  pnpm run build
 fi
 
 # Kill any existing backend process

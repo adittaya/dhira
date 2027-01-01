@@ -27,5 +27,22 @@
       "visibility": "public"
     }
   },
-  "remoteUser": "node"
+  "remoteUser": "node",
+  "repositoryUrl": "https://github.com/adittaya/dhira.git",
+  "containerEnv": {
+    "GITHUB_REPOSITORY_URL": "https://github.com/adittaya/dhira.git",
+    "GITHUB_REPOSITORY_OWNER": "adittaya",
+    "GITHUB_REPOSITORY_NAME": "dhira",
+    "ENVIRONMENT_TYPE": "codespace",
+    "APP_ENV": "production",
+    "PORT": "3000",
+    "HOST": "0.0.0.0",
+    "WORKER_HEARTBEAT_EXPIRY_MS": "180000",
+    "WORKER_HEALTH_CHECK_INTERVAL_MS": "30000",
+    "WORKER_LEASE_DURATION_MS": "300000",
+    "HEARTBEAT_INTERVAL_MS": "30000",
+    "TRAFFIC_SELECTION_STRATEGY": "render-first",
+    "PREFER_CODESPACES": "true",
+    "TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS": "900"
+  }
 }

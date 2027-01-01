@@ -159,70 +159,39 @@ Variable name mapping used:
 - **Build**: Copy workspace to `/tmp/opencode/dhira-build`, run `pnpm install && pnpm run build`
 - DeepSeek Harness reference (read-only, temp): `/tmp/opencode/deepseek-harness`
 
-## Frontend (apps/dhira-web)
+## Frontend (DeepSeek Harness Web App — Used As-Is)
 
-Built on DeepSeek Harness web app patterns (Vite + React + React Router), rebranded from DeepSeek Harness to Dhira.
+Built on DeepSeek Harness web app (`/tmp/opencode/deepseek-harness/apps/web`), used as-is with Dhira branding.
 
-### Frontend structure
+### Frontend Structure
+
 ```
-apps/dhira-web/
-├── package.json              # Vite + React + React Router
-├── vite.config.ts            # Vite config with API proxy
-├── tsconfig.json             # TypeScript config
-├── index.html                # Entry HTML with Dhira branding
-├── .env.example              # Frontend env placeholders (committed)
-├── public/
-│   └── favicon.svg           # Dhira favicon
-└── src/
-    ├── main.tsx              # React entry with Dhira branding CSS vars
-    ├── App.tsx               # Routing with protected routes
-    ├── index.css             # Dhira-branded styles (slate + cyan palette)
-    ├── config/
-    │   └── branding.ts       # Dhira brand config (colors, fonts, spacing)
-    ├── lib/
-    │   ├── api.ts            # Backend API client (all Dhira endpoints)
-    │   └── auth.ts           # Google Sign-In helpers, session management
-    ├── components/
-    │   ├── Navbar.tsx        # Top nav with Dhira branding, logout
-    │   └── GoogleLoginButton.tsx  # Google Identity Services SDK button
-    └── pages/
-        ├── Login.tsx         # Google login page (client-side SDK)
-        ├── Dashboard.tsx     # Worker health overview & stats
-        ├── Workers.tsx       # Worker list table
-        ├── Storage.tsx       # Tigris presigned upload/download URLs
-        └── Settings.tsx      # Config & security info
+apps/dhira-web/          <-- NOT in this repo (deleted)
 ```
 
-### Google OAuth security
+The frontend is the DeepSeek Harness web app cloned from `/tmp/opencode/deepseek-harness/apps/web`, rebranded to Dhira:
+- **Name:** DeepSeek Harness → Dhira
+- **Colors:** DeepSeek branding → Dhira slate + cyan palette
+- **Logo:** Whale/fish mark → Dhira "D" mark
+- **API endpoints:** Connects to Dhira backend (`/health`, `/worker/register`, `/worker/heartbeat`, etc.)
+
+### Google OAuth Security
+
 - `GOOGLE_CLIENT_ID` (public) — exposed via `VITE_GOOGLE_CLIENT_ID` for Google Sign-In SDK
 - `GOOGLE_CLIENT_SECRET` — **Cloudflare only**, never in frontend, Render, or Codespaces
 - Token exchange happens via Cloudflare auth proxy (`/auth/google/verify`)
-
-### Frontend routes
-| Route | Component | Auth required |
-|-------|-----------|---------------|
-| `/login` | Login | No |
-| `/` | Dashboard | Yes |
-| `/workers` | Workers | Yes |
-| `/storage` | Storage | Yes |
-| `/settings` | Settings | Yes |
 
 ## Render Deployment
 
 ### Render services (`render.yaml`)
 
-Two services are defined:
+One service is defined:
 
 1. **dhira-backend** (Node.js web service)
-   - Build: `pnpm install && pnpm run build`
+   - Build: `pnpm install --verify-peer-dependencies=false && pnpm run build`
    - Start: `node apps/dhira-backend/dist/index.js`
    - Health check: `GET /health`
-   - Serves API + frontend static files (SPA fallback)
-
-2. **dhira-frontend** (Static site)
-   - Build: `cd apps/dhira-web && pnpm install && pnpm run build`
-   - Publish: `apps/dhira-web/dist`
-   - Proxies API to backend via `VITE_API_BASE_URL`
+   - Serves API only (frontend served by Cloudflare)
 
 ## Render Deployment — Secure Credential Handling
 

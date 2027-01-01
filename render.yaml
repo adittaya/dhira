@@ -33,6 +33,13 @@ services:
         sync: false
       - key: TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS
         value: 900
+      # Render access (from render_access_token.env — Render only, never in Codespaces)
+      - key: RENDER_ACCESS_TOKEN
+        sync: false
+      - key: SERVICE_ID
+        sync: false
+      - key: RENDER_BACKEND_URL
+        sync: false
       # GitHub admin (Render only — manages Codespace fleet)
       - key: GITHUB_ADMIN_TOKEN
         sync: false

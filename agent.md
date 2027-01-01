@@ -745,28 +745,40 @@ Codespace Backend
    - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
    - `CLOUDFLARE_PAGES_PROJECT` — Cloudflare Pages project name
 6. **Set `VITE_API_BASE_URL` in Cloudflare Pages environment variables** → initial value = first Codespace URL
-7. **When a Codespace URL changes**: Codespace or Render calls `scripts/sync-codespace-url.sh <new-url>` → triggers GitHub Action → updates Cloudflare Pages env var → redeploys automatically
+7. **Test end-to-end**: Restart a Codespace → it self-registers with Render → Render triggers GitHub Action → Cloudflare Pages redeploys with new URL
 8. **Configure Cloudflare auth proxy for Google OAuth** (deferred — login implemented later)
 9. **Test health endpoint and worker registration end-to-end**
 10. **Document remaining manual configuration requirements**
 
-### Codespace URL Sync Architecture (one-time setup, works forever)
+### Codespace URL Sync Architecture (one-time setup, works forever, event-driven)
 
 ```
-Codespace URL changes
+Codespace restarts → gets new URL
         │
-        │ scripts/sync-codespace-url.sh (POST repository_dispatch)
+        │ POST /worker/register (new URL)
         ▼
-GitHub Action: .github/workflows/codespace-url-update.yml (in adittaya/dhira)
+Render Backend (Dhira)
         │
-        │ PATCH Cloudflare Pages API → update VITE_API_BASE_URL env var
+        │ Detects URL changed vs Supabase record
+        │ POST /repos/adittaya/dhira/dispatches (repository_dispatch)
+        ▼
+GitHub Action: .github/workflows/codespace-url-update.yml
+        │
+        │ PATCH Cloudflare Pages API → update VITE_API_BASE_URL
         │ POST Cloudflare Pages API → trigger redeploy
         ▼
 Cloudflare Pages → functions/_middleware.ts injects window.__DHIRA_API_BASE__
         │
         ▼
-Frontend app.js reads window.__DHIRA_API_BASE__ → calls Codespace backend
+Frontend reads window.__DHIRA_API_BASE__ → calls new Codespace URL
 ```
+
+**Key points:**
+- **Render is the notifier** — it knows when a Codespace URL changes (via `POST /worker/register`)
+- **GitHub Action is pre-made** — set up once in `adittaya/dhira`, works forever
+- **Event-driven** — only fires when URL actually changes, not 24/7 polling
+- **Render has `GITHUB_ADMIN_TOKEN`** — can trigger `repository_dispatch` in `adittaya/dhira`
+- **Cloudflare secrets live in GitHub repo** (Settings → Secrets → Actions), never in Render or Codespaces
 
 ### Deferred (login/Google OAuth)
 - User decision: implement login page at end of project

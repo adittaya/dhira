@@ -77,17 +77,21 @@ if [ "$CURRENT_SHA" != "$NEW_SHA" ]; then
   pnpm install --frozen-lockfile || pnpm install
   echo "Dependencies updated"
   mark_step_done "npm_install" "Dependencies installed"
-  
-  echo "Rebuilding TypeScript packages..."
-  mark_step_in_progress "ts_build" "Building TypeScript packages"
+else
+  echo "No code changes detected, skipping npm install"
+  mark_step_done "npm_install" "Dependencies up to date"
+fi
+
+# Step 3b: Build TypeScript if dist doesn't exist
+mark_step_in_progress "ts_build" "Building TypeScript packages"
+if [ ! -f "apps/dhira-backend/dist/index.js" ]; then
+  echo "Building TypeScript packages (dist not found)..."
   pnpm run build
   echo "TypeScript packages built"
-  mark_step_done "ts_build" "TypeScript packages built"
 else
-  echo "No code changes detected, skipping build"
-  mark_step_done "npm_install" "Dependencies up to date"
-  mark_step_done "ts_build" "Build up to date"
+  echo "TypeScript dist already exists, skipping build"
 fi
+mark_step_done "ts_build" "TypeScript packages built"
 
 # Step 4: Kill any existing backend process
 if [ -f /tmp/dhira-backend.pid ]; then
@@ -114,7 +118,7 @@ echo "Waiting for backend to be ready..."
 for i in $(seq 1 30); do
   if curl -s http://127.0.0.1:8001/health > /dev/null 2>&1; then
     echo "Backend is READY!"
-    curl -s http://127.0.0.1:3000/health
+    curl -s http://127.0.0.1:8001/health
     echo ""
     mark_step_done "health_check" "Backend health check passed"
     exit 0

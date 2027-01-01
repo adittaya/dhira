@@ -744,42 +744,48 @@ git push account2 main
 
 **Codespace URLs are dynamic** — they change every time a Codespace is restarted or recreated. Each Codespace URL serves as a backend endpoint that the Cloudflare frontend calls directly.
 
-#### Relationship: Render → Codespace → Cloudflare Frontend
+#### Relationship: Cloudflare → Render → Codespace (NOT Render → Cloudflare)
+
+**Render does NOT need access to Cloudflare.** Cloudflare needs access to Render.
 
 ```
-Render (GITHUB_ADMIN_TOKEN)
-    → GitHub API → Creates/manages Codespaces
-    → Each Codespace gets a dynamic URL (e.g., https://codespace-1-xxxxxx.github.dev)
-    → These URLs are synced to Cloudflare frontend env vars
-    → Cloudflare frontend calls Codespace URLs as backend endpoints
+Cloudflare Frontend
+         │
+         │ GET /worker/select (ask: which Codespace is healthy?)
+         ▼
+Render Backend
+         │
+         │ Looks up healthy worker URL from Supabase
+         │ Returns: { worker_id, url, environment_type }
+         ▼
+Cloudflare Frontend → Calls Codespace URL directly
+         │
+         │ POST /worker/register (Codespace self-registers URL)
+         ▼
+Codespace Backend
+         │
+         │ Stores URL in Supabase via Render
 ```
 
 #### Variables Flow
 
-| Source | Variable | Destination |
-|--------|----------|-------------|
-| `render_access_token.env` | `RENDER_ACCESS_TOKEN` | Render Dashboard |
-| `GITHUB_AND_CODESPACE.env` | `GITHUB_ADMIN_TOKEN` | Render Dashboard |
-| `TIGRIS_STORAGE.env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Tigris CLI → Render |
-| Render | `CODESPACE_1_URL`, `CODESPACE_2_URL`, ... | Cloudflare `CODESPACE_1_BACKEND_URL`, `CODESPACE_2_BACKEND_URL`, ... |
+| Source | Variable | Destination | Direction |
+|--------|----------|-------------|-----------|
+| Codespace | `current_url` | Render (via POST /worker/register) | Codespace → Render |
+| Render | Worker URL in Supabase | Cloudflare (via GET /worker/select) | Cloudflare → Render (query) |
+| Cloudflare | `CODESPACE_N_BACKEND_URL` (optional override) | Codespace backend | Cloudflare → Codespace |
+
+**All Cloudflare env vars live in Cloudflare ONLY** — never in Render or Codespaces.
+
+**Key principle:** Render does NOT push data to Cloudflare. Cloudflare queries Render to discover the healthy Codespace URL.
 
 #### Production Rule: One Codespace Per Account
 
 1. **Testing**: Create unlimited Codespaces per account for testing
 2. **Production**: Finalize only **ONE Codespace per GitHub account**
 3. **Cleanup**: Delete all unused Codespaces to avoid URL sprawl
-4. **URL Changes**: When a Codespace URL changes, update the corresponding `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars
+4. **URL Changes**: When a Codespace URL changes, the Codespace re-registers with Render via POST /worker/register. Cloudflare automatically gets the new URL on next GET /worker/select request.
 
-#### Cloudflare Frontend Env Vars
-
-| Variable | Purpose |
-|----------|---------|
-| `CODESPACE_1_BACKEND_URL` | Backend URL for Codespace 1 |
-| `CODESPACE_2_BACKEND_URL` | Backend URL for Codespace 2 |
-| `CODESPACE_N_BACKEND_URL` | Backend URL for Codespace N |
-| `BACKEND_URL_SELECTION_STRATEGY` | `round-robin` \| `least-loaded` \| `first-healthy` |
-
-**All these variables live in Cloudflare ONLY** — never in Render or Codespaces.
 
 ## Next Immediate Steps
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab (including `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN`)
@@ -788,7 +794,7 @@ Render (GITHUB_ADMIN_TOKEN)
 4. Codespace repos created ✅ (rotarota990/dhira, ritamgaming829-spec/dhira)
 5. Codespaces created ✅ (IDs: 56111723, 56111724)
 6. Get each Codespace URL from GitHub Codespaces dashboard or API
-7. Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars
+7. Set `CODESPACE_N_BACKEND_URL` in Cloudflare frontend env vars (optional — Cloudflare can query Render's `GET /worker/select` instead)
 8. Manual Deploy latest commit on Render
 9. Verify `https://dhira-cr7u.onrender.com/health`
 10. Configure Cloudflare auth proxy for Google OAuth

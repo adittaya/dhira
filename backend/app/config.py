@@ -43,6 +43,7 @@ PUBLIC_FLAT_KEYS = (
     "ADMIN_ALLOWED_EMAILS",
     "GOOGLE_OAUTH_CLIENT_ID",
     "NEXT_PUBLIC_SUPABASE_URL",
+    "SUPABASE_URL",
     # Optional Supabase session-pooler host ("host" or "host:port"). Set when the
     # runtime lacks IPv6 (the direct db.<ref>.supabase.co host is IPv6-only).
     "SUPABASE_DB_POOLER_HOST",
@@ -288,6 +289,7 @@ class Settings:
             os.getenv("NEXT_PUBLIC_SUPABASE_URL"),
             os.getenv("SUPABASE_URL"),
             _usable_flat_value(secrets, "NEXT_PUBLIC_SUPABASE_URL"),
+            _usable_flat_value(secrets, "SUPABASE_URL"),
         )
         resolved_supabase_url = next(
             (value.rstrip("/") for value in supabase_url_candidates if not _is_placeholder(value)),

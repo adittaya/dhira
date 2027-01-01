@@ -13,6 +13,7 @@ SUPABASE.env
 SUPABASE_CLI_ACCESS_TOKEN.env
 TIGRIS_STORAGE.env
 render_access_token.env
+GITHUB_AND_CODESPACE.env
 *.env
 !*.env.example
 

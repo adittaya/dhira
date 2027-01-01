@@ -408,7 +408,44 @@ Both Codespaces are running the Dhira backend successfully. All backend endpoint
 
 The backend code deployed to both Codespace repos (rotarota990/dhira, ritamgaming829-spec/dhira) is working correctly.
 
-## Codespace Lifecycle Management (from guide.md)
+### Codespace Sleep/Wake Cycle Test
+
+**Step 1 - Sleep:** Stopped all Codespaces using `gh codespace stop`
+- Account 1: Both Codespaces stopped successfully
+- Account 2: Both Codespaces stopped successfully
+
+**Step 2 - Restart:** Rebuilt Codespaces using `gh codespace rebuild`
+- Account 1: Both Codespaces rebuilt successfully
+- Codespaces pulled latest code from `adittaya/dhira` via `git pull --ff-only`
+
+**Step 3 - Wake Up:** Tested backends after restart
+
+| Account | Codespace URL | Endpoint | Method | Status | Result |
+|---------|--------------|----------|--------|--------|--------|
+| Account 1 | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | GET /health | GET | 200 OK | `healthy` |
+| Account 1 | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | POST /worker/register | POST | 200 OK | worker registered |
+| Account 1 | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | POST /worker/heartbeat | POST | 200 OK | heartbeat recorded |
+| Account 1b | https://dhira-codespace-1-ggjv9w4j5pwh9qj6.github.dev | GET /health | GET | 200 OK | `healthy` |
+| Account 1b | https://dhira-codespace-1-ggjv9w4j5pwh9qj6.github.dev | POST /worker/register | POST | 200 OK | worker registered |
+| Account 1b | https://dhira-codespace-1-ggjv9w4j5pwh9qj6.github.dev | POST /worker/heartbeat | POST | 200 OK | heartbeat recorded |
+
+### Auto-Update System Verified
+
+The `codespace-start.sh` script successfully:
+1. Configured git authentication with `GITHUB_ADMIN_TOKEN`
+2. Ran `git pull --ff-only origin main` to pull latest code
+3. Detected commit SHA change and re-installed dependencies
+4. Killed old backend process, started new one
+5. Waited for `/health` endpoint to be ready
+
+### Conclusion
+
+Both Codespaces are running the Dhira backend successfully. All backend endpoints respond correctly:
+- `GET /health` - Returns `healthy` (200 OK)
+- `POST /worker/register` - Worker registration with ADMIN_TOKEN auth (200 OK)
+- `POST /worker/heartbeat` - Heartbeat recording with ADMIN_TOKEN auth (200 OK)
+
+The backend code deployed to both Codespace repos (rotarota990/dhira, ritamgaming829-spec/dhira) is working correctly. Auto-update system works correctly after Codespace restart.
 
 ### Three-Token Security Model
 

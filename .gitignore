@@ -1,0 +1,16 @@
+
+# Private Dhira environment variables (actual values - do not commit)
+environmental-variable/environmental-variable/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log

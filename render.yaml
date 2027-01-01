@@ -1,8 +1,10 @@
 services:
   - type: web
     name: dhira-backend
-    env: node
-    buildCommand: pnpm install && pnpm run build
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: pnpm install --verify-peer-dependencies=false && pnpm run build
     startCommand: node apps/dhira-backend/dist/index.js
     envVars:
       - key: NODE_VERSION

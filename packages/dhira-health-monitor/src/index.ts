@@ -61,6 +61,19 @@ export interface HealthResponse {
   readonly timestamp: number
 }
 
+/** Run a promise with a timeout. Rejects if it takes too long. */
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined = undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms)
+  })
+  try {
+    return await Promise.race([promise, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 /** Cordis service for health monitoring. */
 export class HealthMonitor extends Service {
   static readonly unit = 'healthMonitor'
@@ -95,7 +108,7 @@ export class HealthMonitor extends Service {
   }
 
   override async [ServiceInit](): Promise<void> {
-    // Check dependencies before declaring ready
+    // Check dependencies before declaring ready (with timeouts to avoid hanging)
     this.services = {
       supabase: 'unknown',
       tigris: 'unknown',
@@ -103,38 +116,36 @@ export class HealthMonitor extends Service {
 
     let allReady = true
 
-    // Check Supabase connectivity
+    // Check Supabase connectivity (10s timeout)
     if (this.supabaseUrl && this.supabaseServiceRoleKey) {
+      const supabaseUrl = this.supabaseUrl
+      const supabaseKey = this.supabaseServiceRoleKey
       try {
-        const supabase = createClient(this.supabaseUrl, this.supabaseServiceRoleKey)
-        const { error } = await supabase.from('workers').select('count', { head: true })
-        if (error) {
-          console.warn(`dhira-health-monitor: Supabase check failed: ${error.message}`)
-          this.services.supabase = 'disconnected'
-          allReady = false
-        } else {
-          this.services.supabase = 'connected'
-        }
+        const check = (async () => {
+          const supabase = createClient(supabaseUrl, supabaseKey)
+          const { error } = await supabase.from('workers').select('count', { head: true })
+          if (error) {
+            throw new Error(error.message)
+          }
+        })()
+        await withTimeout(check, 10000)
+        this.services.supabase = 'connected'
       } catch (error) {
-        console.warn(
-          `dhira-health-monitor: Supabase check error: ${error instanceof Error ? error.message : String(error)}`,
-        )
+        const msg = error instanceof Error ? error.message : String(error)
+        console.warn(`dhira-health-monitor: Supabase check error: ${msg}`)
         this.services.supabase = 'disconnected'
         allReady = false
       }
     }
 
-    // Check Tigris endpoint reachability
+    // Check Tigris endpoint reachability (10s timeout)
     if (this.tigrisEndpoint) {
       try {
-        const res = await fetch(this.tigrisEndpoint, { method: 'HEAD' })
-        if (res.ok || res.status === 403 || res.status === 401) {
-          // Tigris responded (even auth errors mean it's reachable)
-          this.services.tigris = 'connected'
-        } else {
-          this.services.tigris = 'disconnected'
-          allReady = false
-        }
+        await withTimeout(
+          fetch(this.tigrisEndpoint, { method: 'HEAD' }),
+          10000,
+        )
+        this.services.tigris = 'connected'
       } catch (error) {
         console.warn(
           `dhira-health-monitor: Tigris check error: ${error instanceof Error ? error.message : String(error)}`,

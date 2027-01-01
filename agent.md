@@ -816,6 +816,33 @@ Frontend reads window.__DHIRA_API_BASE__ → calls new Codespace URL
 - **Render has `GITHUB_ADMIN_TOKEN`** — can trigger `repository_dispatch` in `adittaya/dhira`
 - **Cloudflare secrets live in GitHub repo** (Settings → Secrets → Actions), never in Render or Codespaces
 
+## Codespace Setup — Important Notes
+
+### Codespace Secret: ADMIN_TOKEN
+Codespaces need `ADMIN_TOKEN` as a repository/Codespace secret to `git pull` from the private `adittaya/dhira` repo during startup.
+
+**Setup:**
+- Create Codespace secret named `ADMIN_TOKEN` with value = `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env`
+- Set this in the Codespace account's GitHub repo (rotarota990/dhira, ritamgaming829-spec/dhira) OR at the user level
+- The secret must be set BEFORE Codespace creation so `codespace-start.sh` can authenticate git
+
+**codespace-start.sh** now uses `$ADMIN_TOKEN` (not `$GITHUB_ADMIN_TOKEN`) for git authentication:
+```bash
+if [ -n "$ADMIN_TOKEN" ]; then
+  git config --global url."https://x-access-token:${ADMIN_TOKEN}@github.com/".insteadOf "https://github.com/"
+fi
+```
+
+**devcontainer.json** now includes:
+- `repositoryUrl: "https://github.com/adittaya/dhira.git"`
+- `containerEnv` with runtime config (PORT, HOST, ENVIRONMENT_TYPE, etc.)
+
+### Deleted Codespaces
+All previous Codespaces were deleted. New Codespaces must be created:
+- Under rotarota990/dhira and ritamgaming829-spec/dhira repos
+- With `ADMIN_TOKEN` secret configured
+- One Codespace per account in production
+
 ### Deferred (login/Google OAuth)
 - User decision: implement login page at end of project
 - DeepSeek Harness full web UI integration planned but not yet implemented (requires building full DeepSeek Harness monorepo with pnpm)

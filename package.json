@@ -12,10 +12,11 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json",
+    "build": "tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json && pnpm --filter @dhira/dsh-web-frontend build",
     "dev": "tsx watch apps/dhira-backend/src/index.ts",
+    "dev:web": "pnpm --filter @dhira/dsh-web-frontend dev",
     "start": "node apps/dhira-backend/dist/index.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && pnpm --filter @dhira/dsh-web-frontend typecheck",
     "lint": "oxlint .",
     "test": "vitest run"
   },
@@ -29,6 +30,7 @@
     "@dhira/dsh-codespace-manager": "workspace:*",
     "@dhira/dsh-traffic-router": "workspace:*",
     "@dhira/dsh-tigris-storage": "workspace:*",
+    "@dhira/dsh-web-frontend": "workspace:*",
     "oxlint": "^1.81.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",

@@ -76,5 +76,5 @@ services:
         value: render-first
       - key: PREFER_CODESPACES
         value: true
-    healthCheckPath: /health/live
+    healthCheckPath: /health/ready
     autoDeploy: false

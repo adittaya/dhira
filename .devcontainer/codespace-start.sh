@@ -7,8 +7,8 @@ set -e
 echo "=== Dhira Codespace Start ==="
 
 # Configure git authentication for private repo access
-if [ -n "$GITHUB_ADMIN_TOKEN" ]; then
-  git config --global url."https://x-access-token:${GITHUB_ADMIN_TOKEN}@github.com/".insteadOf "https://github.com/"
+if [ -n "$ADMIN_TOKEN" ]; then
+  git config --global url."https://x-access-token:${ADMIN_TOKEN}@github.com/".insteadOf "https://github.com/"
   echo "Git authentication configured"
 fi
 

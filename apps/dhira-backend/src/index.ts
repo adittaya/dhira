@@ -7,7 +7,7 @@
  */
 
 import { createServer, type IncomingMessage } from 'node:http'
-import { readFile, existsSync } from 'node:fs'
+import { readFile, existsSync, promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
 import { Context, ServiceInit } from '@dhira/dsh-cordis'
 import {
@@ -356,6 +356,60 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
         const workers = await workerRegistry.listWorkers()
         res.writeHead(200)
         res.end(JSON.stringify({ workers }))
+        return
+      }
+
+      // Deployment status endpoint (shows deployment progress with checkmarks)
+      if (pathname === '/deploy-status' && req.method === 'GET') {
+        const statusFile = '/tmp/dhira-deploy-status.json'
+        let status = {
+          step: 'unknown',
+          status: 'unknown',
+          message: 'Deployment status not available',
+          timestamp: new Date().toISOString(),
+          steps: {
+            git_auth: 'pending',
+            git_pull: 'pending',
+            npm_install: 'pending',
+            ts_build: 'pending',
+            backend_start: 'pending',
+            health_check: 'pending'
+          }
+        }
+        try {
+          if (existsSync(statusFile)) {
+            const data = await fsPromises.readFile(statusFile, 'utf8')
+            status = JSON.parse(data)
+          }
+        } catch (error) {
+          ctx.logger.warn('Failed to read deploy status file', error)
+        }
+
+        // Add checkmark emojis for each step
+        const checkmark = (s: string): string => {
+          switch (s) {
+            case 'completed': return '✅'
+            case 'in_progress': return '⏳'
+            case 'failed': return '❌'
+            default: return '⏸️'
+          }
+        }
+
+        const response = {
+          ...status,
+          step_status: {
+            git_auth: `${checkmark(status.steps.git_auth)} ${status.steps.git_auth}`,
+            git_pull: `${checkmark(status.steps.git_pull)} ${status.steps.git_pull}`,
+            npm_install: `${checkmark(status.steps.npm_install)} ${status.steps.npm_install}`,
+            ts_build: `${checkmark(status.steps.ts_build)} ${status.steps.ts_build}`,
+            backend_start: `${checkmark(status.steps.backend_start)} ${status.steps.backend_start}`,
+            health_check: `${checkmark(status.steps.health_check)} ${status.steps.health_check}`
+          },
+          all_completed: Object.values(status.steps).every(s => s === 'completed')
+        }
+
+        res.writeHead(200)
+        res.end(JSON.stringify(response, null, 2))
         return
       }
 

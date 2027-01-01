@@ -32,7 +32,7 @@
   },
   "remoteUser": "node",
   "repositoryUrl": "https://github.com/adittaya/dhira.git",
-  "containerEnv": {
+  "remoteEnv": {
     "GITHUB_REPOSITORY_URL": "https://github.com/adittaya/dhira.git",
     "GITHUB_REPOSITORY_OWNER": "adittaya",
     "GITHUB_REPOSITORY_NAME": "dhira",

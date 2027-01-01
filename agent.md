@@ -819,35 +819,249 @@ Frontend reads window.__DHIRA_API_BASE__ → calls new Codespace URL
 ## Codespace Setup — Important Notes
 
 ### Codespace Secret: ADMIN_TOKEN (SET ✅)
-Codespaces need `ADMIN_TOKEN` as a repository/Codespace secret to `git pull` from the private `adittaya/dhira` repo during startup.
+## Codespace Setup — Complete Working Guide
 
-**Status:** `ADMIN_TOKEN` has been set as a repository Codespace secret on both Codespace account repos:
-- ✅ `rotarota990/dhira` — `ADMIN_TOKEN` set via GitHub Codespaces repository secrets API
-- ✅ `ritamgaming829-spec/dhira` — `ADMIN_TOKEN` set via GitHub Codespaces repository secrets API
+### Overview
+Codespaces need environmental variables to authenticate git pull from the private `adittaya/dhira` repo and to run the Dhira backend. This guide covers setting up `ADMIN_TOKEN` as a GitHub Codespace secret and creating new Codespaces.
 
-**Setup:**
-- Create Codespace secret named `ADMIN_TOKEN` with value = `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env`
-- Set this in the Codespace account's GitHub repo (rotarota990/dhira, ritamgaming829-spec/dhira) OR at the user level
-- The secret must be set BEFORE Codespace creation so `codespace-start.sh` can authenticate git
+---
 
-**codespace-start.sh** now uses `$ADMIN_TOKEN` (not `$GITHUB_ADMIN_TOKEN`) for git authentication:
+### Step 1: Verify Environmental Variable Files (6 files in root)
+
+Run this Python command to check variable names only (never values):
+
 ```bash
-if [ -n "$ADMIN_TOKEN" ]; then
-  git config --global url."https://x-access-token:${ADMIN_TOKEN}@github.com/".insteadOf "https://github.com/"
-fi
+python3 << 'PYEOF'
+import os, glob
+for env_file in sorted(glob.glob('/home/limitlessjourney829/dhira/*.env')):
+    print(f"--- {os.path.basename(env_file)} ---")
+    with open(env_file) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith('#') and '=' in line:
+                print(f"  Variable: {line.split('=',1)[0].strip()}")
+    print()
+PYEOF
 ```
 
-**devcontainer.json** now includes:
-- `repositoryUrl: "https://github.com/adittaya/dhira.git"`
-- `containerEnv` with runtime config (PORT, HOST, ENVIRONMENT_TYPE, etc.)
+**Expected output (variable names only):**
 
-### Deleted Codespaces
-All previous Codespaces were deleted. New Codespaces must be created:
-- Under rotarota990/dhira and ritamgaming829-spec/dhira repos
-- With `ADMIN_TOKEN` secret configured
-- One Codespace per account in production
+| File | Variables |
+|------|-----------|
+| `CLOUDFLARE.env` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| `GITHUB_AND_CODESPACE.env` | `GITHUB_ADMIN_TOKEN`, `CODESPACE_1_GITHUB_TOKEN`, `CODESPACE_2_GITHUB_TOKEN` |
+| `SUPABASE.env` | `DATABASE_PASSWORD`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN` |
+| `SUPABASE_CLI_ACCESS_TOKEN.env` | `SUPABASE_ACCESS_TOKEN` |
+| `TIGRIS_STORAGE.env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_ENDPOINT_URL_IAM`, `AWS_REGION`, `AWS_BUCKET_NAME` |
+| `render_access_token.env` | `RENDER_ACCESS_TOKEN`, `SERVICE_ID`, `RENDER_BACKEND_URL` |
+
+All files are gitignored (`*.env` pattern in `.gitignore`).
+
+---
+
+### Step 2: Set ADMIN_TOKEN as Codespace Repository Secret
+
+**Source:** `GITHUB_ADMIN_TOKEN` from `GITHUB_AND_CODESPACE.env`
+
+**Destination:** GitHub Codespace repository secret named `ADMIN_TOKEN` on each Codespace account repo.
+
+Run this Python command for each account (never prints token values):
+
+```bash
+python3 << 'PYEOF'
+import os, subprocess, json, base64
+from nacl.public import SealedBox, PublicKey
+import nacl.encoding
+
+def load_env_file(filename):
+    values = {}
+    path = os.path.join(os.getcwd(), filename)
+    if not os.path.exists(path): return values
+    with open(path) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line: continue
+            key, _, val = line.partition('=')
+            values[key.strip()] = val.strip().strip('"').strip("'")
+    return values
+
+github_env = load_env_file('GITHUB_AND_CODESPACE.env')
+codespace_token = github_env.get('CODESPACE_1_GITHUB_TOKEN', '')  # or CODESPACE_2_GITHUB_TOKEN
+admin_token = github_env.get('GITHUB_ADMIN_TOKEN', '')
+repo_owner = 'rotarota990'  # or 'ritamgaming829-spec'
+repo_name = 'dhira'
+
+if not codespace_token or not admin_token:
+    raise SystemExit(1)
+
+# Authenticate as the Codespace account owner
+subprocess.run(['gh', 'auth', 'login', '--with-token'],
+    input=codespace_token, capture_output=True, text=True)
+
+# Step 1: Get repository public key
+result = subprocess.run(
+    ['gh', 'api', f'/repos/{repo_owner}/{repo_name}/codespaces/secrets/public-key'],
+    capture_output=True, text=True,
+    env={**os.environ, 'GH_TOKEN': codespace_token}
+)
+if result.returncode != 0:
+    raise SystemExit(f"Failed to get public key: {result.stderr[:200]}")
+
+pubkey_data = json.loads(result.stdout)
+key_id = pubkey_data['key_id']
+public_key_b64 = pubkey_data['key']
+
+# Step 2: Encrypt using LibSodium SealedBox
+public_key = PublicKey(public_key_b64.encode(), encoder=nacl.encoding.Base64Encoder)
+sealed_box = SealedBox(public_key)
+encrypted = sealed_box.encrypt(admin_token.encode())
+encrypted_value = base64.b64encode(encrypted).decode()
+
+# Step 3: Set the secret
+result = subprocess.run(
+    ['gh', 'api', '-X', 'PUT',
+     f'/repos/{repo_owner}/{repo_name}/codespaces/secrets/ADMIN_TOKEN',
+     '-f', f'encrypted_value={encrypted_value}',
+     '-f', f'key_id={key_id}'],
+    capture_output=True, text=True,
+    env={**os.environ, 'GH_TOKEN': codespace_token}
+)
+if result.returncode == 0:
+    print(f"ADMIN_TOKEN set on {repo_owner}/{repo_name}")
+else:
+    raise SystemExit(f"Failed: {result.stderr[:300]}")
+PYEOF
+```
+
+**Run for both accounts:**
+
+```bash
+# Account 1: rotarota990
+export CODESPACE_TOKEN=CODESPACE_1_GITHUB_TOKEN
+export REPO_OWNER=rotarota990
+
+# Account 2: ritamgaming829-spec  
+export CODESPACE_TOKEN=CODESPACE_2_GITHUB_TOKEN
+export REPO_OWNER=ritamgaming829-spec
+```
+
+**Verify secret is set:**
+```bash
+gh api /repos/rotarota990/dhira/codespaces/secrets
+gh api /repos/ritamgaming829-spec/dhira/codespaces/secrets
+```
+
+---
+
+### Step 3: Create New Codespaces
+
+**After** `ADMIN_TOKEN` secret is set, create Codespaces:
+
+```bash
+# Authenticate as the Codespace account owner
+gh auth login --with-token  # paste CODESPACE_1_GITHUB_TOKEN or CODESPACE_2_GITHUB_TOKEN
+
+# Create Codespace (under rotarota990/dhira)
+gh codespace create -R rotarota990/dhira -b main -d "dhira-codespace-1" -m basicLinux32gb
+
+# Create Codespace (under ritamgaming829-spec/dhira)
+gh codespace create -R ritamgaming829-spec/dhira -b main -d "dhira-codespace-2" -m basicLinux32gb
+```
+
+**Wait for provisioning, then check status:**
+```bash
+gh codespace list --repo rotarota990/dhira
+gh codespace list --repo ritamgaming829-spec/dhira
+```
+
+**Expected:** Both show `Available`.
+
+---
+
+### Step 4: What Happens During Codespace Startup
+
+When a Codespace starts, the following runs automatically:
+
+1. **`.devcontainer/setup.sh`** (runs once on creation):
+   - Configures git auth with `$ADMIN_TOKEN`
+   - `git pull --ff-only origin main` from `adittaya/dhira`
+   - `pnpm install --frozen-lockfile`
+   - `pnpm run build` (compiles TypeScript)
+
+2. **`.devcontainer/codespace-start.sh`** (runs on every start):
+   - Configures git auth with `$ADMIN_TOKEN`
+   - `git pull --ff-only origin main` (gets latest code)
+   - Rebuilds if commit SHA changed
+   - Starts backend: `node apps/dhira-backend/dist/index.js` on port 3000
+   - Waits for `/health` endpoint to be ready
+
+**Environment variables injected via `containerEnv` in devcontainer.json:**
+```
+ENVIRONMENT_TYPE=codespace
+PORT=3000
+HOST=0.0.0.0
+APP_ENV=production
+WORKER_HEARTBEAT_EXPIRY_MS=180000
+WORKER_HEALTH_CHECK_INTERVAL_MS=30000
+WORKER_LEASE_DURATION_MS=300000
+HEARTBEAT_INTERVAL_MS=30000
+TRAFFIC_SELECTION_STRATEGY=render-first
+PREFER_CODESPACES=true
+TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS=900
+GITHUB_REPOSITORY_URL=https://github.com/adittaya/dhira.git
+GITHUB_REPOSITORY_OWNER=adittaya
+GITHUB_REPOSITORY_NAME=dhira
+```
+
+---
+
+### Step 5: Verify Codespace Health
+
+```bash
+# Get Codespace URL
+gh codespace list --repo rotarota990/dhira --json name,html_url
+
+# Test health endpoint
+curl https://dhira-codespace-1-xxx.github.dev/health
+```
+
+**Expected response:** JSON with `status: "healthy"`, `worker_id`, `environment_type: "codespace"`, `commit_sha`, `url`, `timestamp`.
+
+---
+
+### Step 6: Codespace URL Auto-Sync (Event-Driven)
+
+When a Codespace restarts and gets a new URL:
+
+1. Codespace self-registers with Render: `POST /worker/register` (new URL)
+2. Render detects URL changed vs Supabase record
+3. Render triggers GitHub Action: `POST /repos/adittaya/dhira/dispatches` (`codespace-url-changed`)
+4. GitHub Action updates Cloudflare Pages `VITE_API_BASE_URL` env var
+5. Cloudflare Pages redeploys with new URL
+6. Frontend reads `window.__DHIRA_API_BASE__` → calls new Codespace URL
+
+**Required secrets in `adittaya/dhira` GitHub repo** (Settings → Secrets → Actions):
+- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with Pages:Edit
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
+- `CLOUDFLARE_PAGES_PROJECT` — Cloudflare Pages project name
+
+---
+
+### Important Rules
+
+| Rule | Details |
+|------|---------|
+| **Never print token values** | Only variable names, never values |
+| **Never commit `.env` files** | Only `.env.example` committed |
+| **`ADMIN_TOKEN` must be set before Codespace creation** | Otherwise `git pull` from private repo fails |
+| **One Codespace per account in production** | Delete unused Codespaces |
+| **Builds in `/tmp/opencode/`** | Never in home/workspace disk |
+| **Google OAuth in Cloudflare only** | Never in Render or Codespaces |
+
+---
 
 ### Deferred (login/Google OAuth)
+
 - User decision: implement login page at end of project
-- DeepSeek Harness full web UI integration planned but not yet implemented (requires building full DeepSeek Harness monorepo with pnpm)
-- Current frontend is Vite + React connecting to Dhira backend API
+- DeepSeek Harness full web UI integration planned but not yet implemented
+- Current frontend: Vite + React connecting to Dhira backend API

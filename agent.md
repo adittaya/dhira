@@ -354,7 +354,7 @@ apps/dhira-web/
 | Stage 2 — Architecture plan | ✅ Complete |
 | Stage 3 — Implement | ✅ Complete (all plugins built) |
 | Stage 4 — Configuration | ✅ Complete (.env.example, render.yaml, devcontainer, frontend) |
-| Stage 5 — Testing | ⏳ Pending (requires Supabase, Tigris, Render, GitHub credentials) |
+| Stage 5 — Testing | ⏳ Supabase tables created ✅ | Render deploy pending |
 | Stage 6 — Documentation | ⏳ Pending |
 
 ## API Endpoints (implemented)
@@ -428,14 +428,25 @@ Four methods were investigated for running SQL remotely on Supabase:
 
 ### Conclusion
 
-**No programmatic method succeeded.** The access tokens available do not have the `database:read`/`database:write` scopes required by the Management API. Direct PostgreSQL is unreachable (IPv6). The `execute_sql` RPC function doesn't exist.
+**Tables successfully created via Supabase Management API** using `SUPABASE_ACCESS_TOKEN` from `SUPABASE_CLI_ACCESS_TOKEN.env`.
 
-**SQL must be run manually in Supabase SQL Editor:**
-https://app.supabase.com/project/_/sql
+**Method:** `POST https://api.supabase.com/v1/projects/{ref}/database/query` with Bearer token authentication
+**Status:** 201 Created — all 5 Dhira tables created successfully
 
-### SQL to create Dhira tables
+**Tables created:**
+| Table Name |
+|------------|
+| `workers` |
+| `tasks` |
+| `worker_leases` |
+| `github_accounts` |
+| `repo_versions` |
 
-Run this in Supabase SQL Editor:
+Verified via read-only query: all 5 tables exist in `public` schema.
+
+### SQL Schema (for reference)
+
+The following tables were created:
 
 ```sql
 CREATE TABLE IF NOT EXISTS workers (
@@ -495,7 +506,7 @@ CREATE TABLE IF NOT EXISTS repo_versions (
 
 ## Next Immediate Steps
 1. Set all `sync: false` env vars in Render Dashboard → Environment tab
-2. Create Supabase tables (see schema in agent.md)
+2. Supabase tables created ✅
 3. Manual Deploy latest commit on Render
 4. Verify `https://dhira-cr7u.onrender.com/health`
 5. Configure Cloudflare auth proxy for Google OAuth

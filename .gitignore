@@ -8,6 +8,14 @@ environmental-variable/environmental-variable/
 .env.*.local
 !*.env.example
 
+# Real environment files with secrets (do not commit, do not read)
+SUPABASE.env
+SUPABASE_CLI_ACCESS_TOKEN.env
+TIGRIS_STORAGE.env
+render_access_token.env
+*.env
+!*.env.example
+
 # Build outputs
 dist/
 build/

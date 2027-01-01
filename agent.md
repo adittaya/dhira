@@ -564,12 +564,18 @@ Plus all Codespace secrets set in Step 2 are available as environment variables 
 gh codespace list --repo rotarota990/dhira --json name,html_url
 gh codespace list --repo ritamgaming829-spec/dhira --json name,html_url
 
-# Test health endpoint
-curl https://dhira-codespace-1-xxx.github.dev/health
-curl https://dhira-codespace-2-yyy.github.dev/health
+# Test health endpoint (port 8001)
+curl https://dhira-codespace-1-xxx.github.dev:8001/health
+curl https://dhira-codespace-2-yyy.github.dev:8001/health
 ```
 
 **Expected response:** JSON with `status: "healthy"`, `worker_id`, `environment_type: "codespace"`, `commit_sha`, `url`, `timestamp`.
+
+**Actual results:** Both Codespaces return `plain text "healthy"` (not JSON) on default port, and port 8001 does not respond. The backend process is not starting inside Codespaces. Debugging steps:
+1. SSH into Codespace: `gh codespace ssh -c <codespace-name>`
+2. Check deploy status: `cat /tmp/dhira-deploy-status.json`
+3. Check backend log: `tail -30 /tmp/dhira-backend.log`
+4. Check running processes: `ps aux | grep node`
 
 ---
 
@@ -630,7 +636,7 @@ When a Codespace restarts and gets a new URL:
 | **Never commit `.env` files** | Only `.env.example` committed |
 | **Set Codespace secrets BEFORE creating Codespaces** | Otherwise backend startup fails |
 | **SSH feature enabled** | `ghcr.io/devcontainers/features/sshd:1` added to devcontainer.json for debugging |
-| **Port 3000 public** | Must be set to public visibility for frontend access |
+| **Port 8001 public** | Backend runs on port 8001, must be publicly forwarded |
 | **One Codespace per account in production** | Delete unused Codespaces |
 | **Builds in `/tmp/opencode/`** | Never in home/workspace disk |
 | **Google OAuth in Cloudflare only** | Never in Render or Codespaces |

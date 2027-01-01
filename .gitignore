@@ -12,6 +12,7 @@ environmental-variable/environmental-variable/
 SUPABASE.env
 SUPABASE_CLI_ACCESS_TOKEN.env
 TIGRIS_STORAGE.env
+Cloudflare.env
 render_access_token.env
 GITHUB_AND_CODESPACE.env
 *.env

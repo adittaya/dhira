@@ -110,8 +110,9 @@ export class WorkerRegistry extends Service {
   /**
    * Register a worker. Called by Render or Codespace on startup.
    * Validates authorization and upserts the worker record in Supabase.
+   * Returns the worker record plus a flag indicating if the URL changed.
    */
-  async registerWorker(registration: WorkerRegistration): Promise<WorkerRecord> {
+  async registerWorker(registration: WorkerRegistration): Promise<{ worker: WorkerRecord; urlChanged: boolean }> {
     if (!this.supabase) {
       throw new WorkerRegistryError('worker registry not initialized', 'REGISTRATION_FAILED')
     }
@@ -136,6 +137,23 @@ export class WorkerRegistry extends Service {
         'INVALID_WORKER_URL',
       )
     }
+
+    // Check existing URL before upsert to detect changes
+    let previousUrl: string | null = null
+    try {
+      const { data: existing, error: fetchError } = await this.supabase
+        .from('workers')
+        .select('current_url')
+        .eq('id', registration.workerId)
+        .single()
+      if (!fetchError && existing) {
+        previousUrl = (existing as { current_url: string | null }).current_url ?? null
+      }
+    } catch {
+      // Ignore errors — no existing record means it's a new registration
+    }
+
+    const urlChanged = previousUrl !== null && previousUrl !== registration.currentUrl
 
     const now = Date.now()
     const record: Partial<WorkerRecord> & {
@@ -183,9 +201,9 @@ export class WorkerRegistry extends Service {
     const workerRecord = data as unknown as WorkerRecord
     this.ctx.emit('dhira/worker-registered', registration)
     this.ctx.logger.info(
-      `dhira-worker-registry: worker ${registration.workerId} registered (${registration.environmentType})`,
+      `dhira-worker-registry: worker ${registration.workerId} registered (${registration.environmentType})${urlChanged ? ' — URL changed' : ''}`,
     )
-    return workerRecord
+    return { worker: workerRecord, urlChanged }
   }
 
   /**

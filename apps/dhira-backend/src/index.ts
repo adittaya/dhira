@@ -103,6 +103,42 @@ function getRepositoryConfig(): { owner: string; name: string } | null {
   return { owner, name }
 }
 
+/** Trigger GitHub Action repository_dispatch to update Cloudflare Pages with new Codespace URL. */
+async function triggerGithubAction(newUrl: string): Promise<void> {
+  const adminToken = process.env.GITHUB_ADMIN_TOKEN
+  const repoConfig = getRepositoryConfig()
+
+  if (!adminToken || !repoConfig) {
+    console.warn('dhira-backend: missing GITHUB_ADMIN_TOKEN or repo config — skipping GitHub Action trigger')
+    return
+  }
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repoConfig.owner}/${repoConfig.name}/dispatches`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `token ${adminToken}`,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        event_type: 'codespace-url-changed',
+        client_payload: { url: newUrl },
+      }),
+    })
+
+    if (res.ok) {
+      console.log(`dhira-backend: GitHub Action triggered — Cloudflare Pages will update to ${newUrl}`)
+    } else {
+      const body = await res.text().catch(() => '')
+      console.warn(`dhira-backend: GitHub Action trigger failed (${res.status}): ${body}`)
+    }
+  } catch (error) {
+    console.warn('dhira-backend: GitHub Action trigger error', error)
+  }
+}
+
 /** Build the Cordis context with all Dhira plugins registered. */
 async function buildContext(): Promise<Context> {
   const ctx = new Context()
@@ -226,7 +262,11 @@ async function buildContext(): Promise<Context> {
     currentUrl: workerUrl(currentUrl),
     runningCommitSha: commitSha(runningCommitSha),
   }
-  await workerRegistry.registerWorker(registration)
+  const { urlChanged } = await workerRegistry.registerWorker(registration)
+  // If Render URL changed (e.g., after redeploy), notify Cloudflare Pages via GitHub Action
+  if (urlChanged) {
+    void triggerGithubAction(workerUrl(currentUrl))
+  }
   ctx.logger.info(
     `Dhira backend started: worker=${workerIdValue}, env=${environmentType}, url=${currentUrl}`,
   )
@@ -291,9 +331,13 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
       if (pathname === '/worker/register' && req.method === 'POST') {
         const body = await readBody(req)
         const registration = JSON.parse(body)
-        const record = await workerRegistry.registerWorker(registration)
+        const { worker, urlChanged } = await workerRegistry.registerWorker(registration)
+        // If a Codespace URL changed, notify Cloudflare Pages via GitHub Action
+        if (urlChanged) {
+          void triggerGithubAction(registration.currentUrl)
+        }
         res.writeHead(200)
-        res.end(JSON.stringify({ ok: true, worker: record }))
+        res.end(JSON.stringify({ ok: true, worker, urlChanged }))
         return
       }
 

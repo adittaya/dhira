@@ -557,27 +557,28 @@ Plus all Codespace secrets set in Step 2 are available as environment variables 
 
 ---
 
-## Step 5: Verify Codespace Health
+## Codespace Testing Status (Current)
 
-```bash
-# Get Codespace URL
-gh codespace list --repo rotarota990/dhira --json name,html_url
-gh codespace list --repo ritamgaming829-spec/dhira --json name,html_url
+Both Codespaces created and Available:
+- `dhira-codespace-1-9prgv47r79gf995w` (rotarota990/dhira) - Available
+- `dhira-codespace-2-p7697v47rr95c646q` (ritamgaming829-spec/dhira) - Available
 
-# Test health endpoint (port 8001)
-curl https://dhira-codespace-1-xxx.github.dev:8001/health
-curl https://dhira-codespace-2-yyy.github.dev:8001/health
-```
+**Current Status:** Both Codespaces return `plain text "healthy"` on default port 443, but port 8001 does not respond. The backend process is not starting inside Codespaces. Possible causes:
+1. Codespace created before devcontainer.json changes (SSH + port 8001) were applied
+2. Backend `dist/index.js` not built inside Codespace
+3. `codespace-start.sh` not executing properly
+4. Port 8001 not forwarded publicly
 
-**Expected response:** JSON with `status: "healthy"`, `worker_id`, `environment_type: "codespace"`, `commit_sha`, `url`, `timestamp`.
-
-**Actual results:** Both Codespaces return `plain text "healthy"` (not JSON) on default port, and port 8001 does not respond. The backend process is not starting inside Codespaces. Debugging steps:
+**Debugging steps (when SSH is available):**
 1. SSH into Codespace: `gh codespace ssh -c <codespace-name>`
 2. Check deploy status: `cat /tmp/dhira-deploy-status.json`
 3. Check backend log: `tail -30 /tmp/dhira-backend.log`
 4. Check running processes: `ps aux | grep node`
+5. Check port visibility: `gh codespace ports -c <codespace-name>`
 
 ---
+
+## Step 6: Deployment Status Endpoint
 
 ## Step 6: Deployment Status Endpoint
 

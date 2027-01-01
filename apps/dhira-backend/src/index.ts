@@ -614,8 +614,8 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 /** Main startup. */
 async function main(): Promise<void> {
-  const port = parseInt(process.env.PORT ?? '3000', 10)
-  const host = process.env.HOST ?? '127.0.0.1'
+  const port = parseInt(process.env.PORT ?? '10000', 10)
+  const host = process.env.HOST ?? '0.0.0.0'
 
   const ctx = await buildContext()
   const server = createDhiraServer(ctx)

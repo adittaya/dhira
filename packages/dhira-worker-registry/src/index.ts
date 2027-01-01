@@ -73,11 +73,23 @@ export class WorkerRegistry extends Service {
 
   /** [ServiceInit] — validate env, create Supabase client, start health/stale-check timers. */
   override async [ServiceInit](): Promise<void> {
-    const { url, serviceRoleKey } = validateSupabaseEnv(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_ANON_KEY,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-    )
+    let url: string
+    let serviceRoleKey: string
+    try {
+      const env = validateSupabaseEnv(
+        process.env.SUPABASE_URL,
+        process.env.SUPABASE_ANON_KEY,
+        process.env.SUPABASE_SERVICE_ROLE_KEY,
+      )
+      url = env.url
+      serviceRoleKey = env.serviceRoleKey
+    } catch (error) {
+      this.supabase = null
+      this.ctx.logger.warn(
+        `dhira-worker-registry: Supabase is not configured; registry operations are disabled until restart: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return
+    }
     this.supabase = createSupabaseAdminClient(url, serviceRoleKey)
 
     // Start periodic health check of all registered workers

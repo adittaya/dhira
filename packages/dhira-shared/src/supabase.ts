@@ -15,6 +15,13 @@ export function createSupabaseAdminClient(
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: {
+      // Bound outbound requests so Supabase network stalls cannot block startup.
+      fetch: (input, init) => fetch(input, {
+        ...init,
+        signal: AbortSignal.timeout(5000),
+      }),
+    },
   })
 }
 

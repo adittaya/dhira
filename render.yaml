@@ -4,11 +4,11 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: pnpm install --verify-peer-dependencies=false && tsc -p packages/dhira-brand/tsconfig.json && tsc -p packages/dhira-cordis/tsconfig.json && tsc -p packages/dhira-error/tsconfig.json && tsc -p packages/dhira-shared/tsconfig.json && tsc -p packages/dhira-worker-registry/tsconfig.json && tsc -p packages/dhira-health-monitor/tsconfig.json && tsc -p packages/dhira-codespace-manager/tsconfig.json && tsc -p packages/dhira-traffic-router/tsconfig.json && tsc -p packages/dhira-tigris-storage/tsconfig.json && tsc -p apps/dhira-backend/tsconfig.json
+    buildCommand: npm install --global pnpm@11.28.5 && pnpm install --frozen-lockfile && pnpm run build
     startCommand: node apps/dhira-backend/dist/index.js
     envVars:
       - key: NODE_VERSION
-        value: 24
+        value: 24.24.0
       - key: APP_ENV
         value: production
       - key: ENVIRONMENT_TYPE
@@ -39,6 +39,9 @@ services:
       - key: SERVICE_ID
         sync: false
       - key: RENDER_BACKEND_URL
+        sync: false
+      # Backend worker-to-worker authentication (generate a unique secret)
+      - key: DHIRA_WORKER_TOKEN
         sync: false
       # GitHub admin (Render only — manages Codespace fleet)
       - key: GITHUB_ADMIN_TOKEN
@@ -76,5 +79,5 @@ services:
         value: render-first
       - key: PREFER_CODESPACES
         value: true
-    healthCheckPath: /health/live
+    healthCheckPath: /health/ready
     autoDeploy: false

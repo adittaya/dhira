@@ -194,6 +194,51 @@ apps/dhira-web/
 | `/storage` | Storage | Yes |
 | `/settings` | Settings | Yes |
 
+## Render Deployment
+
+### Render services (`render.yaml`)
+
+Two services are defined:
+
+1. **dhira-backend** (Node.js web service)
+   - Build: `pnpm install && pnpm run build`
+   - Start: `node apps/dhira-backend/dist/index.js`
+   - Health check: `GET /health`
+   - Serves API + frontend static files (SPA fallback)
+
+2. **dhira-frontend** (Static site)
+   - Build: `cd apps/dhira-web && pnpm install && pnpm run build`
+   - Publish: `apps/dhira-web/dist`
+   - Proxies API to backend via `VITE_API_BASE_URL`
+
+### Required Render environment variables
+
+Set these in the Render dashboard (not committed):
+
+| Variable | Source | Notes |
+|----------|--------|-------|
+| `SUPABASE_URL` | `.env.render.example` | Required |
+| `SUPABASE_ANON_KEY` | `.env.render.example` | Required |
+| `SUPABASE_SERVICE_ROLE_KEY` | `.env.render.example` | Required, server-side only |
+| `TIGRIS_ENDPOINT` | `.env.render.example` | Required |
+| `TIGRIS_ACCESS_KEY_ID` | `.env.render.example` | Required |
+| `TIGRIS_SECRET_ACCESS_KEY` | `.env.render.example` | Required |
+| `TIGRIS_BUCKET` | `.env.render.example` | Required |
+| `GITHUB_ADMIN_TOKEN` | `.env.render.example` | Render only — Codespace fleet mgmt |
+| `GITHUB_CODESPACE_TOKEN_1..N` | `.env.render.example` | One per Codespace account |
+| `VITE_AUTH_BASE_URL` | Frontend service | Cloudflare auth proxy URL |
+| `VITE_GOOGLE_CLIENT_ID` | Frontend service | Google OAuth client ID (public) |
+
+### Deploy steps
+
+1. Connect `https://github.com/adittaya/dhira.git` to Render
+2. Create "Web Service" from `render.yaml` (blueprint) or manually
+3. Set all `sync: false` env vars in Render dashboard
+4. Set frontend env vars (`VITE_API_BASE_URL`, `VITE_AUTH_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`)
+5. Disable auto-deploy until tested (`autoDeploy: false` in render.yaml)
+6. Create Supabase tables before first deploy
+7. Enable auto-deploy after testing
+
 ## Implementation Stages
 
 | Stage | Status |
@@ -220,8 +265,8 @@ apps/dhira-web/
 
 ## Next Immediate Steps
 1. Create Supabase tables (see schema in agent.md)
-2. Configure Render environment variables (from .env.render.example)
-3. Configure Codespace devcontainer
+2. Connect repo to Render and deploy from `render.yaml`
+3. Set Render environment variables from `.env.render.example`
 4. Configure Cloudflare auth proxy for Google OAuth
 5. Test build in temp directory (`pnpm run build`)
 6. Test health endpoint and worker registration

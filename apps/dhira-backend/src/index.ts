@@ -7,6 +7,8 @@
  */
 
 import { createServer, type IncomingMessage } from 'node:http'
+import { readFile, existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { Context, ServiceInit } from '@dhira/dsh-cordis'
 import {
   validateSupabaseEnv,
@@ -352,6 +354,41 @@ function createDhiraServer(ctx: Context): ReturnType<typeof createServer> {
         res.writeHead(200)
         res.end(JSON.stringify(result))
         return
+      }
+
+      // Serve frontend static files (fallback for client-side routing)
+      const frontendDist = join(process.cwd(), 'apps', 'dhira-web', 'dist')
+      if (existsSync(frontendDist)) {
+        if (pathname === '/' || !pathname.startsWith('/api/') && !pathname.startsWith('/worker/') && !pathname.startsWith('/codespaces/') && !pathname.startsWith('/storage/')) {
+          const filePath = join(frontendDist, pathname === '/' ? 'index.html' : pathname.slice(1))
+          if (existsSync(filePath)) {
+            const ext = filePath.split('.').pop() ?? ''
+            const contentType = ext === 'html' ? 'text/html' : ext === 'css' ? 'text/css' : ext === 'js' ? 'application/javascript' : ext === 'svg' ? 'image/svg+xml' : 'application/octet-stream'
+            readFile(filePath, (err, data) => {
+              if (err) {
+                res.writeHead(500)
+                res.end(JSON.stringify({ error: 'failed to read file' }))
+                return
+              }
+              res.setHeader('Content-Type', contentType)
+              res.writeHead(200)
+              res.end(data)
+            })
+            return
+          }
+          // Fallback to index.html for client-side routing (SPA)
+          readFile(join(frontendDist, 'index.html'), (err, data) => {
+            if (err) {
+              res.writeHead(500)
+              res.end(JSON.stringify({ error: 'failed to read index.html' }))
+              return
+            }
+            res.setHeader('Content-Type', 'text/html')
+            res.writeHead(200)
+            res.end(data)
+          })
+          return
+        }
       }
 
       // 404

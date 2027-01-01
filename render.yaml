@@ -2,9 +2,8 @@ services:
   - type: web
     name: dhira-backend
     env: node
-    buildCommand: |
-      cd /tmp/opencode/dhira-build && pnpm install && pnpm run build
-    startCommand: node dist/index.js
+    buildCommand: pnpm install && pnpm run build
+    startCommand: node apps/dhira-backend/dist/index.js
     envVars:
       - key: NODE_VERSION
         value: 24
@@ -14,40 +13,78 @@ services:
         value: render
       - key: PORT
         value: 10000
+      - key: HOST
+        value: 0.0.0.0
+      # Supabase (required — set in Render dashboard)
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Tigris (required — set in Render dashboard)
       - key: TIGRIS_ENDPOINT
         sync: false
       - key: TIGRIS_ACCESS_KEY_ID
         sync: false
-        fromServer: TIGRIS_ACCESS_KEY_ID
       - key: TIGRIS_SECRET_ACCESS_KEY
         sync: false
       - key: TIGRIS_BUCKET
         sync: false
+      - key: TIGRIS_PRESIGNED_URL_EXPIRY_SECONDS
+        value: 900
+      # GitHub admin (Render only — manages Codespace fleet)
       - key: GITHUB_ADMIN_TOKEN
         sync: false
       - key: GITHUB_REPOSITORY_OWNER
         value: adittaya
       - key: GITHUB_REPOSITORY_NAME
         value: dhira
+      - key: GITHUB_REPOSITORY_URL
+        value: https://github.com/adittaya/dhira.git
+      # Codespace account tokens (add more as needed)
       - key: GITHUB_CODESPACE_TOKEN_1
         sync: false
       - key: GITHUB_CODESPACE_TOKEN_2
         sync: false
       - key: GITHUB_CODESPACE_TOKEN_3
         sync: false
+      - key: GITHUB_CODESPACE_USERNAME_1
+        sync: false
+      - key: GITHUB_CODESPACE_USERNAME_2
+        sync: false
+      - key: GITHUB_CODESPACE_USERNAME_3
+        sync: false
+      # Worker registry
       - key: WORKER_HEARTBEAT_EXPIRY_MS
         value: 180000
       - key: WORKER_HEALTH_CHECK_INTERVAL_MS
         value: 30000
+      - key: WORKER_LEASE_DURATION_MS
+        value: 300000
+      - key: HEARTBEAT_INTERVAL_MS
+        value: 30000
+      # Traffic routing
       - key: TRAFFIC_SELECTION_STRATEGY
         value: render-first
       - key: PREFER_CODESPACES
         value: true
     healthCheckPath: /health
+    autoDeploy: false
+
+  # Frontend static site (served separately on Render)
+  - type: web
+    name: dhira-frontend
+    env: static
+    buildCommand: cd apps/dhira-web && pnpm install && pnpm run build
+    staticPublishPath: apps/dhira-web/dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://dhira-backend.onrender.com/api
+      - key: VITE_AUTH_BASE_URL
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_APP_TITLE
+        value: Dhira Console
     autoDeploy: false

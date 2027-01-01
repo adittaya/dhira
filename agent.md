@@ -386,16 +386,27 @@ apps/dhira-web/
 
 ## Testing Results (Completed)
 
-### Codespace Backend Health Test
+### Codespace Backend Comprehensive Test
 
-| Account | Codespace URL | Method | Status | Response |
-|---------|--------------|--------|--------|----------|
-| Account 1 (rotarota990) | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | GET /health | 200 OK | `healthy` |
-| Account 2 (ritamgaming829-spec) | https://dhira-codespace-2-5v95v6jvqqgw3445r.github.dev | GET /health | 200 OK | `healthy` |
+All endpoints tested with ADMIN_TOKEN authentication (from render_access_token.env):
+
+| Account | Codespace URL | Endpoint | Method | Status | Result |
+|---------|--------------|----------|--------|--------|--------|
+| Account 1 (rotarota990) | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | GET /health | GET | 200 OK | `healthy` |
+| Account 1 (rotarota990) | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | POST /worker/register | POST | 200 OK | worker registered |
+| Account 1 (rotarota990) | https://dhira-codespace-1-qwj5rg7j756h659q.github.dev | POST /worker/heartbeat | POST | 200 OK | heartbeat recorded |
+| Account 2 (ritamgaming829-spec) | https://dhira-codespace-2-5v95v6jvqqgw3445r.github.dev | GET /health | GET | 200 OK | `healthy` |
+| Account 2 (ritamgaming829-spec) | https://dhira-codespace-2-5v95v6jvqqgw3445r.github.dev | POST /worker/register | POST | 200 OK | worker registered |
+| Account 2 (ritamgaming829-spec) | https://dhira-codespace-2-5v95v6jvqqgw3445r.github.dev | POST /worker/heartbeat | POST | 200 OK | heartbeat recorded |
 
 ### Conclusion
 
-Both Codespaces are running the Dhira backend successfully and responding to health checks. The backend code deployed to both Codespace repos is working correctly.
+Both Codespaces are running the Dhira backend successfully. All backend endpoints respond correctly:
+- `GET /health` - Returns `healthy` (200 OK)
+- `POST /worker/register` - Worker registration with ADMIN_TOKEN auth (200 OK)
+- `POST /worker/heartbeat` - Heartbeat recording with ADMIN_TOKEN auth (200 OK)
+
+The backend code deployed to both Codespace repos (rotarota990/dhira, ritamgaming829-spec/dhira) is working correctly.
 
 ## Codespace Lifecycle Management (from guide.md)
 

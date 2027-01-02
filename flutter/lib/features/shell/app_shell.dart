@@ -7,6 +7,7 @@ import '../../models/models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/workspace_selector.dart';
 import '../admin/admin_screen.dart';
 import '../agents/agents_screen.dart';
 import '../approvals/approvals_screen.dart';
@@ -373,7 +374,7 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         actions: [
-          _WorkspaceSelector(workspace: state.workspace, workspaces: state.workspaces),
+          WorkspaceSelector(workspace: state.workspace, workspaces: state.workspaces),
           IconButton(
             tooltip: 'New chat',
             onPressed: state.requestNewChat,
@@ -471,26 +472,12 @@ class _AppShellState extends State<AppShell> {
           Expanded(
             child: Column(
               children: [
-                if (!wide && immersive && _index != 0 && state.workspaces.isNotEmpty)
+                if (!wide && _index == 1 && state.workspaces.isNotEmpty)
                   SafeArea(
                     bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Workspace',
-                            style: TextStyle(fontSize: 12, color: AppColors.quiet),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _WorkspaceSelector(
-                              workspace: state.workspace,
-                              workspaces: state.workspaces,
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: WorkspaceHeader(
+                      workspace: state.workspace,
+                      workspaces: state.workspaces,
                     ),
                   ),
                 if (!wide && !immersive && _index != 0)
@@ -507,39 +494,6 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       bottomNavigationBar: bottomBar,
-    );
-  }
-}
-
-class _WorkspaceSelector extends StatelessWidget {
-  const _WorkspaceSelector({required this.workspace, required this.workspaces});
-
-  final Workspace? workspace;
-  final List<Workspace> workspaces;
-
-  @override
-  Widget build(BuildContext context) {
-    if (workspaces.isEmpty) return const SizedBox.shrink();
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 240, minHeight: 40),
-      child: DropdownButton<String>(
-        value: workspace?.id,
-        underline: const SizedBox.shrink(),
-        isDense: false,
-        itemHeight: 48,
-        items: workspaces
-            .map((ws) => DropdownMenuItem<String>(value: ws.id, child: Text(ws.name, overflow: TextOverflow.ellipsis)))
-            .toList(),
-        onChanged: (value) {
-          if (value == null) return;
-          for (final ws in workspaces) {
-            if (ws.id == value) {
-              context.app.selectWorkspace(ws);
-              break;
-            }
-          }
-        },
-      ),
     );
   }
 }

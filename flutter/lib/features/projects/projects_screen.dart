@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../widgets/chat_icon.dart';
 import '../../widgets/common.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/workspace_selector.dart';
 
 /// Minimal dark Projects list. Chats are surfaced as projects so the mobile
 /// bottom-navigation middle tab has a useful, backend-backed destination.
@@ -19,7 +20,12 @@ class ProjectsScreen extends StatefulWidget {
 }
 
 class _ProjectsScreenState extends State<ProjectsScreen> {
+  static const Color _surface = Color(0xFF1A1A1A);
+  static const Color _border = Color(0xFF333338);
+  static const Color _divider = Color(0xFF222227);
+
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   List<Chat> _chats = <Chat>[];
   bool _loading = true;
   bool _searching = false;
@@ -41,7 +47,23 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _toggleSearch() {
+    final opening = !_searching;
+    setState(() {
+      _searching = opening;
+      if (!opening) _search.clear();
+    });
+    if (opening) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    } else {
+      _searchFocus.unfocus();
+    }
   }
 
   Future<void> _load() async {
@@ -341,103 +363,179 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     }
   }
 
-  Widget _circleButton(IconData icon, VoidCallback onPressed) => InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF3A3A3A)),
+  Widget _circleButton(IconData icon, String tooltip, VoidCallback onPressed) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: _surface,
+          shape: const CircleBorder(side: BorderSide(color: _border)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: const CircleBorder(),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(icon, size: 20, color: Colors.white),
+            ),
           ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 19, color: Colors.white),
         ),
       );
 
   Widget _thumbnail(Chat chat, int index) {
     final light = index.isEven && chat.icon.isEmpty;
     return Container(
-      width: 56,
-      height: 56,
+      width: 48,
+      height: 48,
       decoration: BoxDecoration(
-        color: light ? Colors.white : const Color(0xFF2A2A2E),
-        borderRadius: BorderRadius.circular(15),
+        color: light ? const Color(0xFFF4F4F6) : const Color(0xFF27272C),
+        borderRadius: BorderRadius.circular(14),
+        border: light ? null : Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
       alignment: Alignment.center,
       child: chat.icon.isNotEmpty
-          ? ChatIcon(chat.icon, size: 28)
+          ? ChatIcon(chat.icon, size: 24)
           : Icon(
               light ? Icons.blur_on : Icons.favorite_border,
-              size: 25,
+              size: 22,
               color: light ? const Color(0xFF111111) : Colors.white70,
             ),
     );
   }
 
-  Widget _projectRow(Chat chat, int index) => InkWell(
-        onTap: () => _openChat(chat),
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              _thumbnail(chat, index),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      chat.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '$_ownerName · ${_relativeTime(chat)}',
-                      style: const TextStyle(color: Color(0xFFA0A0A0), fontSize: 12),
-                    ),
-                  ],
+  Widget _projectRow(Chat chat, int index) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _openChat(chat),
+          borderRadius: BorderRadius.circular(14),
+          splashColor: Colors.white.withValues(alpha: 0.04),
+          highlightColor: Colors.white.withValues(alpha: 0.03),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _thumbnail(chat, index),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        chat.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _ownerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFB4B4BE),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          const Text(
+                            ' · ',
+                            style: TextStyle(
+                              color: Color(0xFF777782),
+                              fontSize: 12.5,
+                              height: 1.2,
+                            ),
+                          ),
+                          Text(
+                            _relativeTime(chat),
+                            style: const TextStyle(
+                              color: Color(0xFF9696A2),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Builder(
-                builder: (buttonContext) => IconButton(
-                  icon: const Icon(Icons.more_horiz, color: Colors.white60),
-                  tooltip: 'Project options',
-                  onPressed: () => _showItemMenu(buttonContext, chat),
+                const SizedBox(width: 4),
+                Builder(
+                  builder: (buttonContext) => SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: IconButton(
+                      icon: const Icon(Icons.more_horiz, color: Color(0xFFB8B8C2), size: 20),
+                      tooltip: 'Project options',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: () => _showItemMenu(buttonContext, chat),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
 
-  Widget _newProjectButton() => SizedBox(
-        width: double.infinity,
-        child: PressableScale(
-          onTap: _newProject,
-          child: Container(
-            height: 48,
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A2A2E),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF3A3A3A)),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 8)),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add, size: 19, color: Colors.white),
-                SizedBox(width: 8),
-                Text('New project', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-              ],
+  Widget _newProjectButton() => Semantics(
+        button: true,
+        label: 'New project',
+        child: SizedBox(
+          width: double.infinity,
+          child: PressableScale(
+            onTap: _newProject,
+            scale: 0.985,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(
+                color: const Color(0xFF26262B),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: const Color(0xFF3A3A42)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add, size: 20, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text(
+                    'New project',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -446,33 +544,52 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _visibleChats;
+    final workspace = context.app.workspace;
+    final workspaces = context.app.workspaces;
     return ColoredBox(
       color: Colors.black,
       child: SafeArea(
-        child: Stack(
-          children: [
-            Column(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final pagePadding = width < 360 ? 14.0 : width < 480 ? 16.0 : 20.0;
+            final titleSize = width < 350 ? 26.0 : 28.0;
+            return Column(
               children: [
+                WorkspaceHeader(
+                  workspace: workspace,
+                  workspaces: workspaces,
+                  padding: EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 6),
+                ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 16, 0),
+                  padding: EdgeInsets.fromLTRB(pagePadding, 6, pagePadding, 10),
                   child: Row(
                     children: [
-                      const Text(
-                        'Projects',
-                        style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
+                      Expanded(
+                        child: Text(
+                          'Projects',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: titleSize,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            height: 1.15,
+                          ),
+                        ),
                       ),
-                      const Spacer(),
                       _circleButton(
-                        Icons.search,
-                        () => setState(() {
-                          _searching = !_searching;
-                          if (!_searching) _search.clear();
-                        }),
+                        _searching ? Icons.close : Icons.search,
+                        _searching ? 'Close search' : 'Search projects',
+                        _toggleSearch,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Builder(
                         builder: (buttonContext) => _circleButton(
                           Icons.menu,
+                          'Filter projects',
                           () => _showFilterMenu(buttonContext),
                         ),
                       ),
@@ -481,14 +598,14 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 ),
                 if (_searching)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    padding: EdgeInsets.fromLTRB(pagePadding, 0, pagePadding, 10),
                     child: Container(
-                      height: 42,
+                      constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1A1A1A),
+                        color: _surface,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFF3A3A3A)),
+                        border: Border.all(color: _border),
                       ),
                       child: Row(
                         children: [
@@ -497,31 +614,48 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                           Expanded(
                             child: TextField(
                               controller: _search,
+                              focusNode: _searchFocus,
+                              textInputAction: TextInputAction.search,
                               onChanged: (_) => setState(() {}),
                               style: const TextStyle(color: Colors.white, fontSize: 14),
                               decoration: const InputDecoration(
-                                hintText: 'Search...',
-                                hintStyle: TextStyle(color: Color(0xFFA0A0A0), fontSize: 14),
+                                hintText: 'Search projects',
+                                hintStyle: TextStyle(color: Color(0xFF9A9AA5), fontSize: 14),
                                 border: InputBorder.none,
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: InputBorder.none,
                                 isDense: true,
+                                contentPadding: EdgeInsets.symmetric(vertical: 11),
                                 filled: false,
                               ),
                             ),
                           ),
+                          if (_search.text.isNotEmpty)
+                            IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                _search.clear();
+                                setState(() {});
+                              },
+                              icon: const Icon(Icons.close, size: 18, color: Colors.white60),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(44, 44),
+                                padding: EdgeInsets.zero,
+                              ),
+                            ),
                         ],
                       ),
                     ),
                   ),
-                const SizedBox(height: 10),
                 Expanded(
                   child: _loading
                       ? const LoadingView(label: 'Loading projects…')
                       : _error != null
                           ? Center(
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                padding: EdgeInsets.symmetric(horizontal: pagePadding),
                                 child: Text(
                                   _error!,
                                   textAlign: TextAlign.center,
@@ -530,32 +664,33 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                               ),
                             )
                           : rows.isEmpty
-                              ? const EmptyState(
+                              ? EmptyState(
                                   icon: Icons.folder_open_outlined,
-                                  title: 'No projects yet',
-                                  message: 'Create one with New project below.',
+                                  title: _search.text.trim().isEmpty
+                                      ? 'No projects yet'
+                                      : 'No matching projects',
+                                  message: _search.text.trim().isEmpty
+                                      ? 'Create one with New project below.'
+                                      : 'Try a different search.',
                                 )
                               : ListView.separated(
-                                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 96),
+                                  padding: EdgeInsets.fromLTRB(pagePadding, 4, pagePadding, 8),
                                   itemCount: rows.length,
                                   separatorBuilder: (_, __) => const Divider(
                                     height: 1,
-                                    indent: 20,
-                                    endIndent: 20,
-                                    color: Color(0xFF242424),
+                                    thickness: 1,
+                                    color: _divider,
                                   ),
                                   itemBuilder: (context, index) => _projectRow(rows[index], index),
                                 ),
                 ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 12),
+                  child: _newProjectButton(),
+                ),
               ],
-            ),
-            Positioned(
-              left: 20,
-              right: 20,
-              bottom: 18,
-              child: _newProjectButton(),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

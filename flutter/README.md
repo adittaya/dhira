@@ -1,14 +1,14 @@
 # DHIRA Flutter client
 
 Cross-platform client for Android, iOS and Web. It talks directly to the FastAPI
-backend on Render (`API_BASE_URL`, default `https://dhira-cr7u.onrender.com`)
+backend on Render (`API_BASE_URL`, default `https://dhira-9g8m.onrender.com`)
 under `/api/v1`, using Supabase for authentication and Tigris for object storage.
 All provider credentials stay server-side.
 
 ## Stack
 
 - **Frontend:** Flutter Web, served by Cloudflare Pages at `/app/`
-- **Backend:** FastAPI on Render (`https://dhira-cr7u.onrender.com`)
+- **Backend:** FastAPI on Render (`https://dhira-9g8m.onrender.com`)
 - **Database / Auth:** Supabase (`https://bgyebnjrrkifaqdylxry.supabase.co`)
 - **Storage:** Tigris (S3-compatible, via the backend)
 
@@ -79,7 +79,7 @@ Document is served by the landing layer at `/.well-known/mcp-client.json`.
 
 ```bash
 flutter build web --release --base-href /app/ \
-  --dart-define=API_BASE_URL=https://dhira-cr7u.onrender.com \
+  --dart-define=API_BASE_URL=https://dhira-9g8m.onrender.com \
   --dart-define=NEXT_PUBLIC_SUPABASE_URL=https://bgyebnjrrkifaqdylxry.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=<public-anon-key>
 

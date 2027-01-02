@@ -41,7 +41,7 @@ Assemble `pages-dist/` locally from `landing/.` plus `flutter/build/web/` under
 ```bash
 cd flutter
 flutter build web --release --base-href /app/ \
-  --dart-define=API_BASE_URL=https://dhira-cr7u.onrender.com \
+  --dart-define=API_BASE_URL=https://dhira-9g8m.onrender.com \
   --dart-define=NEXT_PUBLIC_SUPABASE_URL=<from-env> \
   --dart-define=SUPABASE_ANON_KEY=<from-env>
 
@@ -53,7 +53,7 @@ wrangler pages deploy pages-dist --project-name=dhira
 ```
 
 Do not pass `CONTROL_PLANE_URL` to the Flutter build: the client talks directly to
-the Render API at `https://dhira-cr7u.onrender.com`. No server secrets are baked
+the Render API at `https://dhira-9g8m.onrender.com`. No server secrets are baked
 into the Pages build.
 
 The Flutter app itself still owns the Google sign-in screen; the landing page only makes

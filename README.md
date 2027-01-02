@@ -9,11 +9,11 @@ Repository: `https://github.com/adittaya/dhira` (branch `main`).
 | Part | Host | What it serves |
 | --- | --- | --- |
 | Frontend | Cloudflare Pages (`dhira`) | Static landing at `/` and Flutter web app at `/app/` |
-| Backend | Render (`dhira-api`, `infra/render.yaml`) | FastAPI built from `backend/Dockerfile` |
+| Backend | Render (`dhira`, `infra/render.yaml`) | FastAPI built from `backend/Dockerfile` |
 | Database & Auth | Supabase | PostgreSQL and Google-only Supabase Auth; migrations in `backend/migrations/` |
 | Object storage | Tigris | S3-compatible buckets (`dhira-` prefix) for uploads, artifacts and workspaces |
 
-Live endpoints: https://dhira.pages.dev/app/ (frontend) and https://dhira-cr7u.onrender.com (API, `/health`, `/openapi.json`).
+Live endpoints: https://dhira.pages.dev/app/ (frontend) and https://dhira-9g8m.onrender.com (API, `/health`, `/openapi.json`).
 
 ## Deploy
 
@@ -23,7 +23,7 @@ Live endpoints: https://dhira.pages.dev/app/ (frontend) and https://dhira-cr7u.o
    ```bash
    cd flutter
    flutter build web --release --base-href /app/ \
-     --dart-define=API_BASE_URL=https://dhira-cr7u.onrender.com \
+     --dart-define=API_BASE_URL=https://dhira-9g8m.onrender.com \
      --dart-define=NEXT_PUBLIC_SUPABASE_URL=<supabase-url> \
      --dart-define=SUPABASE_ANON_KEY=<supabase-anon-key>
 
@@ -40,7 +40,7 @@ Live endpoints: https://dhira.pages.dev/app/ (frontend) and https://dhira-cr7u.o
 
 Use `credential.example.json` as the key template; real values belong only in owner-local `credential.json`, `.env` or each host's dashboard. Never commit or print secrets.
 
-- **Render (`infra/render.yaml`, `sync: false` in dashboard):** `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_DB_POOLER_HOST` (IPv4 pooler), `SUPABASE_ACCESS_TOKEN`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DATABASE_PASSWORD`, `SUPABASE_JWT_SECRET`, `NVIDIA_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_API_KEY`, `ADMIN_ALLOWED_EMAILS`, `MCP_EGRESS_ALLOWLIST`, `MCP_SECRET_ENCRYPTION_KEY`, `SCHEDULER_TICK_TOKEN`, `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY`. Non-secret values in `infra/render.yaml` set `API_BASE_URL`/`OAUTH_CALLBACK_BASE_URL` to `https://dhira-cr7u.onrender.com`, `FRONTEND_URL`/`ALLOWED_ORIGINS` to `https://dhira.pages.dev`, and `STORAGE_BACKEND=tigris` with `TIGRIS_BUCKET_PREFIX=dhira-`.
+- **Render (`infra/render.yaml`, `sync: false` in dashboard):** `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_DB_POOLER_HOST` (IPv4 pooler), `SUPABASE_ACCESS_TOKEN`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DATABASE_PASSWORD`, `SUPABASE_JWT_SECRET`, `NVIDIA_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_API_KEY`, `ADMIN_ALLOWED_EMAILS`, `MCP_EGRESS_ALLOWLIST`, `MCP_SECRET_ENCRYPTION_KEY`, `SCHEDULER_TICK_TOKEN`, `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY`. Non-secret values in `infra/render.yaml` set `API_BASE_URL`/`OAUTH_CALLBACK_BASE_URL` to `https://dhira-9g8m.onrender.com`, `FRONTEND_URL`/`ALLOWED_ORIGINS` to `https://dhira.pages.dev`, and `STORAGE_BACKEND=tigris` with `TIGRIS_BUCKET_PREFIX=dhira-`.
 - **Cloudflare Pages:** build-time `--dart-define` values above (`API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY`). `landing/functions/auth/[[path]].ts` proxies `/auth/v1/*` to the Supabase project URL.
 - **Supabase:** project URL, anon/service-role keys, JWT secret, database password, session-pooler host, and Google OAuth client credentials.
 - **Tigris:** `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY`, endpoint `https://t3.storage.dev`, region `auto`, bucket prefix `dhira-`.

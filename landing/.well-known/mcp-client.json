@@ -3,7 +3,7 @@
   "client_name": "DHIRA",
   "client_uri": "https://dhira.pages.dev/",
   "redirect_uris": [
-    "https://dhira-cr7u.onrender.com/api/v1/mcp/oauth/callback"
+    "https://dhira-9g8m.onrender.com/api/v1/mcp/oauth/callback"
   ],
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],

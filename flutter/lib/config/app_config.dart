@@ -11,9 +11,9 @@ class AppConfig {
   static String get apiBaseUrl {
     final raw = const String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'https://dhira-cr7u.onrender.com',
+      defaultValue: 'https://dhira-9g8m.onrender.com',
     ).trim();
-    final base = raw.isEmpty ? 'https://dhira-cr7u.onrender.com' : raw;
+    final base = raw.isEmpty ? 'https://dhira-9g8m.onrender.com' : raw;
     return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
   }
 

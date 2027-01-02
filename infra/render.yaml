@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: dhira-api
+    name: dhira
     runtime: docker
     repo: https://github.com/adittaya/dhira
     branch: main
@@ -12,9 +12,9 @@ services:
       - key: APP_ENVIRONMENT
         value: production
       - key: API_BASE_URL
-        value: https://dhira-cr7u.onrender.com
+        value: https://dhira-9g8m.onrender.com
       - key: OAUTH_CALLBACK_BASE_URL
-        value: https://dhira-cr7u.onrender.com/api/v1
+        value: https://dhira-9g8m.onrender.com/api/v1
       - key: DEV_AUTH_ENABLED
         value: "false"
       - key: FRONTEND_URL

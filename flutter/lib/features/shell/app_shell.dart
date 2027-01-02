@@ -396,7 +396,7 @@ class _AppShellState extends State<AppShell> {
         bottomBar = SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: HomeBottomNav(
               activeIndex: navIndex,
               onHome: () => setState(() => _index = 0),
@@ -429,6 +429,7 @@ class _AppShellState extends State<AppShell> {
     }
 
     return Scaffold(
+      extendBody: !wide && _index == 0,
       appBar: appBar,
       body: Row(
         children: [

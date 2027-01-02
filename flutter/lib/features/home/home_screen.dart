@@ -283,95 +283,93 @@ class _HomeScreenState extends State<HomeScreen> {
     return const <Widget>[];
   }
 
-  Widget _menuRow(_MenuItem item, {required bool active}) => InkWell(
-        onTap: () => _onMenuTap(item.id),
+  Widget _menuRow(_MenuItem item, {required bool active}) => Material(
+        color: active ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            color: active ? Colors.white.withOpacity(0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              SizedBox(width: 24, child: _menuLeadingIcon(item)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  item.label,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _onMenuTap(item.id),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  SizedBox(width: 24, child: _menuLeadingIcon(item)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                ),
+                  ..._menuTrailing(item),
+                ],
               ),
-              ..._menuTrailing(item),
-            ],
+            ),
           ),
         ),
       );
 
-  Widget _popupMenu() => Align(
-        alignment: Alignment.center,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A2A2E),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.45),
-                  blurRadius: 28,
-                  offset: const Offset(0, 14),
-                ),
-              ],
+  Widget _popupMenu() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2A2A2E),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 28,
+              offset: const Offset(0, 14),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.07),
-                    borderRadius: BorderRadius.circular(12),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Icon(Icons.search, size: 18, color: Colors.white60),
                   ),
-                  child: Row(
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: Icon(Icons.search, size: 18, color: Colors.white60),
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: const InputDecoration(
+                        hintText: 'Search...',
+                        hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 11),
+                        filled: false,
                       ),
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
-                          decoration: const InputDecoration(
-                            hintText: 'Search...',
-                            hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(vertical: 10),
-                            filled: false,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                ..._visibleMenuItems.map(
-                  (item) => _menuRow(item, active: item.id == 'attach' && _searchController.text.isEmpty),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 6),
+            ..._visibleMenuItems.map(
+              (item) => _menuRow(item, active: item.id == 'attach' && _searchController.text.isEmpty),
+            ),
+          ],
         ),
       );
 
@@ -418,38 +416,50 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _topBar(String name) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+  Widget _topBar(String name, {required double horizontalPadding}) => Padding(
+        padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 2),
         child: Row(
           children: [
-            Builder(
-              builder: (buttonContext) => InkWell(
-                onTap: () => _showWorkspaceDropdown(buttonContext),
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _avatarChip(_avatarLetter),
-                      const SizedBox(width: 10),
-                      Text(
-                        "$name's DHIRA",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Builder(
+                  builder: (buttonContext) => InkWell(
+                    onTap: () => _showWorkspaceDropdown(buttonContext),
+                    borderRadius: BorderRadius.circular(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _avatarChip(_avatarLetter),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                "$name's DHIRA",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.unfold_more, size: 16, color: Colors.white70),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.unfold_more, size: 16, color: Colors.white70),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             InkWell(
               onTap: _showProfileSheet,
               borderRadius: BorderRadius.circular(24),
@@ -503,35 +513,50 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _integrationPill() => InkWell(
-        onTap: () => widget.onOpenSecondary(0),
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.30),
+  Widget _integrationPill() => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => widget.onOpenSecondary(0),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withOpacity(0.22)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _integrationIcon(),
-              const SizedBox(width: 10),
-              const Text(
-                'Connect all your tools',
-                style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.28),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_ios, size: 13, color: Colors.white70),
-            ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _integrationIcon(),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'Connect all your tools',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_ios, size: 13, color: Colors.white70),
+                ],
+              ),
+            ),
           ),
         ),
       );
 
   Widget _greeting(String name) {
     final width = MediaQuery.sizeOf(context).width;
-    final fontSize = width < 360 ? 27.0 : width < 500 ? 31.0 : 38.0;
+    final fontSize = width < 350 ? 26.0 : width < 430 ? 30.0 : width < 600 ? 34.0 : 38.0;
     return Text(
       'Got an idea, $name?',
       textAlign: TextAlign.center,
@@ -539,150 +564,187 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Colors.white,
         fontSize: fontSize,
         fontWeight: FontWeight.w800,
-        height: 1.14,
+        height: 1.12,
         letterSpacing: -0.6,
       ),
     );
   }
 
-  Widget _roundButton(IconData icon, VoidCallback onPressed) => InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(18),
+  Widget _roundButton(IconData icon, VoidCallback onPressed, String tooltip) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(icon, size: 20, color: Colors.white),
+            ),
           ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 19, color: Colors.white),
         ),
       );
 
-  Widget _buildButton() => InkWell(
-        onTap: _submit,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.10),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withOpacity(0.16)),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Build', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-              SizedBox(width: 3),
-              Icon(Icons.keyboard_arrow_down, size: 16, color: Colors.white70),
-            ],
+  Widget _buildButton() => Material(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _submit,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 84),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Build',
+                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                SizedBox(width: 3),
+                Icon(Icons.keyboard_arrow_down, size: 18, color: Colors.white70),
+              ],
+            ),
           ),
         ),
       );
 
   Widget _inputArea() => Container(
-        padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
         decoration: BoxDecoration(
-          color: const Color(0xFF2B2B30).withOpacity(0.96),
+          color: const Color(0xFF2B2B30).withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+              color: Colors.black.withValues(alpha: 0.30),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
             ),
           ],
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _roundButton(_menuOpen ? Icons.close : Icons.add, _toggleMenu),
-            const SizedBox(width: 6),
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 8),
               child: TextField(
                 controller: _controller,
                 minLines: 1,
                 maxLines: 4,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _submit(),
-                style: const TextStyle(color: Colors.white, fontSize: 15),
+                style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.4),
                 decoration: const InputDecoration(
                   hintText: 'Create a presentation about...',
                   hintStyle: TextStyle(color: Colors.white54, fontSize: 15),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 6),
                   filled: false,
                 ),
               ),
             ),
-            const SizedBox(width: 6),
-            _buildButton(),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _roundButton(
+                  _menuOpen ? Icons.close : Icons.add,
+                  _toggleMenu,
+                  _menuOpen ? 'Close menu' : 'Add context',
+                ),
+                const SizedBox(width: 8),
+                const Spacer(),
+                _buildButton(),
+              ],
+            ),
           ],
         ),
+      );
+
+  Widget _composerBlock() => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_menuOpen) ...[
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: _popupMenu(),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          _inputArea(),
+        ],
       );
 
   @override
   Widget build(BuildContext context) {
     final name = _displayName;
     return DecoratedBox(
-      decoration: BoxDecoration(gradient: _gradient),
+      decoration: const BoxDecoration(gradient: _gradient),
       child: SafeArea(
-        child: Column(
-          children: [
-            _topBar(name),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Column(
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final width = viewport.maxWidth;
+            final horizontal = width < 360 ? 14.0 : width < 480 ? 16.0 : 20.0;
+            final side = width > 720 ? (width - 680) / 2 : horizontal;
+            return Column(
+              children: [
+                _topBar(name, horizontalPadding: side),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final height = constraints.maxHeight;
+                      final compactHeight = height < 620;
+                      final topGap = compactHeight ? 14.0 : height < 760 ? 22.0 : 28.0;
+                      final bottomGap = compactHeight ? 10.0 : 16.0;
+                      final heroGap = compactHeight ? 14.0 : 18.0;
+                      return CustomScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        slivers: [
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(side, topGap, side, bottomGap),
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Center(child: SmoothReveal(child: _integrationPill())),
-                                  const SizedBox(height: 28),
+                                  SizedBox(height: heroGap),
                                   SmoothReveal(
                                     delay: const Duration(milliseconds: 50),
                                     child: _greeting(name),
                                   ),
-                                  const SizedBox(height: 30),
+                                  const Spacer(),
                                   SmoothReveal(
                                     delay: const Duration(milliseconds: 100),
-                                    child: _inputArea(),
+                                    child: _composerBlock(),
                                   ),
                                 ],
                               ),
-                              if (_menuOpen)
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 200,
-                                  child: _popupMenu(),
-                                ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
+                        ],
+                      );
+                    },
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -719,21 +781,23 @@ class HomeBottomNav extends StatelessWidget {
         label: label,
         child: PressableScale(
           onTap: onPressed,
-          scale: 0.92,
-          child: AnimatedContainer(
-            duration: AppMotion.medium,
-            curve: AppMotion.easeOut,
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: active ? Colors.white.withValues(alpha: 0.2) : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              icon,
-              size: 21,
-              color: active ? Colors.white : Colors.white.withValues(alpha: 0.62),
+          scale: 0.94,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: AnimatedContainer(
+              duration: AppMotion.medium,
+              curve: AppMotion.easeOut,
+              decoration: BoxDecoration(
+                color: active ? Colors.white.withValues(alpha: 0.18) : Colors.transparent,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                icon,
+                size: 22,
+                color: active ? Colors.white : Colors.white.withValues(alpha: 0.68),
+              ),
             ),
           ),
         ),
@@ -744,13 +808,17 @@ class HomeBottomNav extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               color: const Color(0xCC1C1C1F),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 18, offset: const Offset(0, 8)),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
               ],
             ),
             child: Row(
@@ -762,14 +830,14 @@ class HomeBottomNav extends StatelessWidget {
                   active: activeIndex == 0,
                   onPressed: onHome,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 4),
                 _item(
                   icon: activeIndex == 1 ? Icons.grid_view : Icons.grid_view_outlined,
                   label: 'Projects',
                   active: activeIndex == 1,
                   onPressed: onApps,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 4),
                 _item(
                   icon: activeIndex == 2 ? Icons.chat_bubble : Icons.chat_bubble_outline,
                   label: 'Chats',
@@ -777,7 +845,7 @@ class HomeBottomNav extends StatelessWidget {
                   onPressed: onChat,
                 ),
                 if (onMore != null) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   _item(
                     icon: Icons.more_horiz,
                     label: 'More',
@@ -786,15 +854,6 @@ class HomeBottomNav extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
-          ),
-          const SizedBox(height: 7),
-          Container(
-            width: 108,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.86),
-              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ],

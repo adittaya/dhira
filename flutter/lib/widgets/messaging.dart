@@ -279,6 +279,7 @@ class AssistantMessageBlock extends StatefulWidget {
     required this.onMore,
     this.onUseText,
     this.onRegenerate,
+    this.onExport,
     this.onFeedback,
     this.isLatest = false,
     this.streaming = false,
@@ -289,6 +290,7 @@ class AssistantMessageBlock extends StatefulWidget {
   final VoidCallback onMore;
   final ValueChanged<String>? onUseText;
   final VoidCallback? onRegenerate;
+  final VoidCallback? onExport;
   final ValueChanged<String?>? onFeedback;
   final bool isLatest;
   final bool streaming;
@@ -346,6 +348,10 @@ class _AssistantMessageBlockState extends State<AssistantMessageBlock> {
         if (widget.onRegenerate != null && widget.isLatest) ...[
           const SizedBox(width: 12),
           _action(Icons.refresh, 'Regenerate', widget.onRegenerate!),
+        ],
+        if (widget.onExport != null) ...[
+          const SizedBox(width: 12),
+          _action(Icons.download, 'Export', widget.onExport!),
         ],
         const SizedBox(width: 12),
         _action(Icons.more_horiz, 'More', widget.onMore),

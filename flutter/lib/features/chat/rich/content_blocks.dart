@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:http/http.dart' as http;
 import 'package:highlight/highlight.dart' as hl;
 
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../widgets/common.dart';
 import '../../../widgets/structured_content.dart';
 
 /// Native rich content-block renderer.
@@ -118,6 +121,15 @@ class ContentBlockView extends StatelessWidget {
           title: block.title,
           caption: (block.data['caption'] ?? '').toString(),
           source: (block.data['source'] ?? '').toString(),
+        );
+      case 'artifact':
+        return ArtifactBlock(
+          artifactId: (block.data['artifact_id'] ?? '').toString(),
+          title: block.title,
+          kind: (block.data['kind'] ?? 'file').toString(),
+          format: (block.data['format'] ?? '').toString(),
+          size: (block.data['size'] ?? 0) is num ? (block.data['size'] as num).toInt() : 0,
+          url: (block.data['url'] ?? '').toString(),
         );
       case 'message':
         return StructuredMessageCard(data: block.data, onUseText: onUseText);
@@ -763,10 +775,10 @@ class DiagramBlock extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Media Block
+// Media Block (image / video with play overlay + download)
 // ---------------------------------------------------------------------------
 
-class MediaBlock extends StatelessWidget {
+class MediaBlock extends StatefulWidget {
   const MediaBlock({
     required this.url,
     this.mediaType = 'image',
@@ -783,11 +795,78 @@ class MediaBlock extends StatelessWidget {
   final String source;
 
   @override
+  State<MediaBlock> createState() => _MediaBlockState();
+}
+
+class _MediaBlockState extends State<MediaBlock> {
+  bool _downloading = false;
+
+  Future<void> _downloadFile() async {
+    setState(() => _downloading = true);
+    try {
+      final response = await http.get(Uri.parse(widget.url));
+      if (response.statusCode == 200) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Downloaded to browser downloads'), behavior: SnackBarBehavior.floating),
+        );
+        // Note: In web, triggering a file save from bytes requires the
+        // download_local_file endpoint or a data URL. Open the URL directly.
+        if (mounted) launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
+      } else {
+        if (!mounted) return;
+        showAppSnackBar(context, 'Download failed (${response.statusCode})', isError: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Could not download: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final image = mediaType == 'image'
-        ? Image.network(url, fit: BoxFit.cover, width: double.infinity,
-            errorBuilder: (_, __, ___) => _fallback)
-        : _fallback;
+    final isVideo = widget.mediaType == 'video' || widget.mediaType == 'mp4';
+    final media = isVideo
+        ? Stack(
+            alignment: Alignment.center,
+            children: [
+              Image.network(widget.url, fit: BoxFit.cover, width: double.infinity,
+                  errorBuilder: (_, __, ___) => _mediaFallback),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.45),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.play_circle_fill, color: Colors.white, size: 36),
+              ),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.videocam, color: Colors.white, size: 12),
+                      const SizedBox(width: 4),
+                      Text('${widget.mediaType.toUpperCase()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          )
+        : Image.network(widget.url, fit: BoxFit.cover, width: double.infinity,
+            errorBuilder: (_, __, ___) => _mediaFallback);
+
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
@@ -798,15 +877,15 @@ class MediaBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (title.isNotEmpty)
+          if (widget.title.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+              child: Text(widget.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
             ),
-          if (mediaType == 'image' && source.isNotEmpty)
-            Stack(
-              children: [
-                image,
+          Stack(
+            children: [
+              media,
+              if (isVideo || widget.source.isNotEmpty)
                 Positioned(
                   left: 10,
                   bottom: 10,
@@ -817,34 +896,53 @@ class MediaBlock extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
-                      source,
+                      widget.source,
                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
                     ),
                   ),
                 ),
-              ],
-            )
-          else
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: image,
-            ),
-          if (caption.isNotEmpty)
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Tooltip(
+                  message: 'Download',
+                  child: InkWell(
+                    onTap: _downloading ? null : _downloadFile,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: _downloading
+                          ? const SizedBox(
+                              width: 18, height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.download, color: Colors.white, size: 18),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (widget.caption.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Text(caption, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+              child: Text(widget.caption, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
             ),
         ],
       ),
     );
   }
 
-  Widget get _fallback => Container(
+  Widget get _mediaFallback => Container(
         padding: const EdgeInsets.all(16),
         child: Row(children: [
           const Icon(Icons.link, color: Colors.white54),
           const SizedBox(width: 8),
-          Expanded(child: Text(url, style: const TextStyle(color: Colors.white54, fontSize: 12), overflow: TextOverflow.ellipsis)),
+          Expanded(child: Text(widget.url, style: const TextStyle(color: Colors.white54, fontSize: 12), overflow: TextOverflow.ellipsis)),
         ]),
       );
 }
@@ -962,6 +1060,195 @@ class ErrorBlock extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(child: Text(message, style: const TextStyle(color: Colors.redAccent, fontSize: 13))),
       ]),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Artifact Block (downloadable artifact card)
+// ---------------------------------------------------------------------------
+
+class ArtifactBlock extends StatefulWidget {
+  const ArtifactBlock({
+    required this.artifactId,
+    required this.title,
+    this.kind = 'file',
+    this.format = '',
+    this.size = 0,
+    this.url = '',
+    super.key,
+  });
+
+  final String artifactId;
+  final String title;
+  final String kind;
+  final String format;
+  final int size;
+  final String url;
+
+  @override
+  State<ArtifactBlock> createState() => _ArtifactBlockState();
+}
+
+class _ArtifactBlockState extends State<ArtifactBlock> {
+  bool _downloading = false;
+
+  static const _kindIcons = <String, IconData>{
+    'video': Icons.videocam,
+    'document': Icons.description,
+    'sheet': Icons.table_view,
+    'zip': Icons.archive,
+    'archive': Icons.archive,
+    'image': Icons.image,
+    'audio': Icons.audiotrack,
+  };
+
+  IconData _iconFor(String kind) => _kindIcons[kind.toLowerCase()] ?? Icons.insert_drive_file;
+
+  String _sizeText(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _downloadArtifact() async {
+    setState(() => _downloading = true);
+    try {
+      final apiBase = Uri.base.origin.isNotEmpty ? Uri.base.origin : '';
+      final url = '$apiBase/api/v1/artifacts/${widget.artifactId}/export';
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode == 200) {
+        if (!mounted) return;
+        // Open the export URL in a new tab to trigger browser download
+        if (mounted) launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        showAppSnackBar(context, 'Downloading ${widget.title}…');
+      } else {
+        if (!mounted) return;
+        showAppSnackBar(context, 'Download failed', isError: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Could not download: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = _iconFor(widget.kind);
+    final hasUrl = widget.url.isNotEmpty;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(6),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: AppColors.accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.title.isNotEmpty ? widget.title : 'Untitled artifact',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(10),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            widget.format.toUpperCase(),
+                            style: const TextStyle(color: Color(0xFF8AB4FF), fontSize: 9, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.insert_drive_file, size: 12, color: Colors.white54),
+                        const SizedBox(width: 4),
+                        Text(
+                          widget.size > 0 ? _sizeText(widget.size) : widget.kind,
+                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                children: [
+                  Tooltip(
+                    message: 'Download',
+                    child: InkWell(
+                      onTap: _downloading ? null : _downloadArtifact,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.4),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: _downloading
+                            ? const SizedBox(
+                                width: 18, height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.download, color: Colors.white, size: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (hasUrl)
+                    Tooltip(
+                      message: 'Open',
+                      child: InkWell(
+                        onTap: () => launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(8),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.open_in_new, color: Colors.white60, size: 18),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

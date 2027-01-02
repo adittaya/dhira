@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
 import '../../core/app_scope.dart';
@@ -10,7 +11,6 @@ import '../admin/admin_screen.dart';
 import '../agents/agents_screen.dart';
 import '../approvals/approvals_screen.dart';
 import '../chat/chat_screen.dart';
-import '../chat/chats_screen.dart';
 import '../connectors/connectors_screen.dart';
 import '../connectors/mcp_screen.dart';
 import '../home/home_screen.dart';
@@ -19,6 +19,8 @@ import '../projects/projects_screen.dart';
 import '../schedules/schedules_screen.dart';
 import '../settings/settings_screen.dart';
 import '../skills/skills_screen.dart';
+import '../management/management_hub_screen.dart';
+import 'conversation_list.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -44,6 +46,10 @@ class ShellDestination {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
   int _chatRevision = 0;
+  String? _selectedChatId;
+  bool _showSidebar = true;
+  bool _sidebarInitialized = false;
+  bool _showArtifactPanel = false;
 
   late final List<ShellDestination> _destinations = <ShellDestination>[
     ShellDestination(
@@ -61,7 +67,7 @@ class _AppShellState extends State<AppShell> {
       icon: Icons.chat_bubble_outline,
       selectedIcon: Icons.chat_bubble,
       label: 'Chats',
-      builder: (_) => ChatsScreen(onOpenConversation: () => _openConversation(returnTab: 1)),
+      builder: (_) => _buildChatView(),
     ),
     ShellDestination(
       icon: Icons.grid_view_outlined,
@@ -86,6 +92,12 @@ class _AppShellState extends State<AppShell> {
       selectedIcon: Icons.menu_book,
       label: 'Knowledge',
       builder: (_) => const KnowledgeScreen(),
+    ),
+    ShellDestination(
+      icon: Icons.settings_outlined,
+      selectedIcon: Icons.settings,
+      label: 'Management',
+      builder: (_) => const ManagementHubScreen(),
     ),
   ];
 
@@ -136,9 +148,20 @@ class _AppShellState extends State<AppShell> {
   bool _suppressReturnTab = false;
 
   @override
+  void initState() {
+    super.initState();
+    // On desktop, start with sidebar open; on mobile, closed.
+    _showSidebar = false; // Will be set in didChangeDependencies based on width
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _chatTick ??= context.app.newChatTick..addListener(_onNewChatRequested);
+    if (!_sidebarInitialized) {
+      _sidebarInitialized = true;
+      _showSidebar = MediaQuery.sizeOf(context).width >= 1100;
+    }
   }
 
   void _onNewChatRequested() {
@@ -146,8 +169,6 @@ class _AppShellState extends State<AppShell> {
     _openConversation(returnTab: _index);
   }
 
-  /// Chats stay on the tab as a list; a conversation opens above it so the
-  /// floating Home/Projects/Chat pill remains the app's mobile navigation.
   void _openConversation({int? returnTab}) {
     if (!mounted || _conversationOpen) return;
     _conversationOpen = true;
@@ -156,26 +177,26 @@ class _AppShellState extends State<AppShell> {
     final revision = ++_chatRevision;
     Navigator.of(context)
         .push<void>(MaterialPageRoute<void>(
-          builder: (_) => SafeArea(
-            child: ChatScreen(
-              revision: revision,
-              onOpenProjects: () {
-                _suppressReturnTab = true;
-                Navigator.of(context).pop();
-                setState(() => _index = 2);
-              },
-              onOpenConnectors: () {
-                Navigator.of(context).pop();
-                _openSecondary(0);
-              },
-              onOpenFiles: () {
-                _suppressReturnTab = true;
-                Navigator.of(context).pop();
-                setState(() => _index = 5);
-              },
-            ),
-          ),
-        ))
+      builder: (_) => SafeArea(
+        child: ChatScreen(
+          revision: revision,
+          onOpenProjects: () {
+            _suppressReturnTab = true;
+            Navigator.of(context).pop();
+            setState(() => _index = 2);
+          },
+          onOpenConnectors: () {
+            Navigator.of(context).pop();
+            _openSecondary(0);
+          },
+          onOpenFiles: () {
+            _suppressReturnTab = true;
+            Navigator.of(context).pop();
+            setState(() => _index = 5);
+          },
+        ),
+      ),
+    ))
         .whenComplete(() {
           _conversationOpen = false;
           final restore = !_suppressReturnTab;
@@ -187,12 +208,6 @@ class _AppShellState extends State<AppShell> {
             context.app.notifyChatsChanged();
           }
         });
-  }
-
-  @override
-  void dispose() {
-    _chatTick?.removeListener(_onNewChatRequested);
-    super.dispose();
   }
 
   void _openSecondary(int index) => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -210,6 +225,132 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  Widget _buildChatView() {
+    final state = context.app;
+    final workspace = state.workspace;
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    if (workspace == null) {
+      return const Center(
+        child: Text('No workspace selected. Please create or select a workspace.'),
+      );
+    }
+
+    if (wide) {
+      return Row(
+        children: [
+          // Left sidebar: conversation list
+          ConversationList(
+            workspace: workspace,
+            onSelectChat: (chatId) {
+              setState(() {
+                _selectedChatId = chatId;
+                _showArtifactPanel = false;
+              });
+            },
+            onNewChat: _startNewChat,
+            selectedChatId: _selectedChatId,
+          ),
+          const VerticalDivider(width: 1),
+          // Main: conversation + optional artifact panel
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  flex: _showArtifactPanel ? 2 : 4,
+                  child: ChatScreen(
+                    revision: _chatRevision,
+                    selectedChatId: _selectedChatId,
+                    onSelectChat: (chatId) {
+                      setState(() {
+                        _selectedChatId = chatId;
+                        _showArtifactPanel = false;
+                      });
+                    },
+                    onNewChat: _startNewChat,
+                    onOpenProjects: () => setState(() => _index = 2),
+                    onOpenConnectors: () => _openSecondary(0),
+                    onOpenFiles: () => setState(() => _index = 5),
+                  ),
+                ),
+                if (_showArtifactPanel) ...[
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    flex: 2,
+                    child: _ArtifactPanel(
+                      workspace: workspace,
+                      onClose: () => setState(() => _showArtifactPanel = false),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Mobile: full-screen conversation with conversation drawer
+    return ChatScreen(
+      revision: _chatRevision,
+      selectedChatId: _selectedChatId,
+      onSelectChat: (chatId) {
+        setState(() {
+          _selectedChatId = chatId;
+          _showSidebar = false;
+        });
+      },
+      onNewChat: _startNewChat,
+      drawer: Drawer(
+        backgroundColor: AppColors.canvas,
+        width: 330,
+        child: SafeArea(
+          child: Builder(
+            builder: (drawerContext) => ConversationList(
+              workspace: workspace,
+              selectedChatId: _selectedChatId,
+              onSelectChat: (chatId) {
+                Navigator.of(drawerContext).pop();
+                setState(() {
+                  _selectedChatId = chatId;
+                });
+              },
+              onNewChat: () {
+                Navigator.of(drawerContext).pop();
+                _startNewChat();
+              },
+            ),
+          ),
+        ),
+      ),
+      onOpenProjects: () => setState(() => _index = 2),
+      onOpenConnectors: () => _openSecondary(0),
+      onOpenFiles: () => setState(() => _index = 5),
+    );
+  }
+
+  void _startNewChat() {
+    setState(() {
+      _selectedChatId = null;
+      _showArtifactPanel = false;
+      _chatRevision++;
+    });
+  }
+
+  void _toggleArtifactPanel() {
+    setState(() => _showArtifactPanel = !_showArtifactPanel);
+  }
+
+  void _toggleSidebar() {
+    setState(() => _showSidebar = !_showSidebar);
+  }
+
+  @override
+  void dispose() {
+    _chatTick?.removeListener(_onNewChatRequested);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.app;
@@ -220,25 +361,6 @@ class _AppShellState extends State<AppShell> {
     final content = _index < _destinations.length
         ? _destinations[_index].builder(context)
         : const SizedBox.shrink();
-    final body = AnimatedSwitcher(
-      duration: AppMotion.duration(context, AppMotion.medium),
-      switchInCurve: AppMotion.easeOut,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, animation) {
-        final slide = Tween<Offset>(
-          begin: const Offset(0, 0.015),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: slide, child: child),
-        );
-      },
-      child: KeyedSubtree(
-        key: ValueKey<String>('${workspaceKey}_$_index'),
-        child: content,
-      ),
-    );
 
     PreferredSizeWidget? appBar;
     if (!immersive) {
@@ -372,7 +494,12 @@ class _AppShellState extends State<AppShell> {
                   ),
                 if (!wide && !immersive && _index != 0)
                   const Divider(height: 1),
-                Expanded(child: body),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: ValueKey<String>('${workspaceKey}_$_index'),
+                    child: content,
+                  ),
+                ),
               ],
             ),
           ),
@@ -468,6 +595,194 @@ class MoreScreen extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// Artifact panel shown in split workspace on desktop.
+class _ArtifactPanel extends StatelessWidget {
+  const _ArtifactPanel({required this.workspace, required this.onClose, super.key});
+
+  final Workspace workspace;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Panel header
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(bottom: BorderSide(color: AppColors.border.withOpacity(0.5))),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.auto_awesome_motion, color: AppColors.accent, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Artifacts',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close panel',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
+          ),
+        ),
+        // Artifact list
+        Expanded(
+          child: FutureBuilder<List<dynamic>>(
+            future: context.app.api.get(
+              '/api/v1/workspaces/${workspace.id}/artifacts',
+              query: {'limit': '20'},
+            ) as Future<List<dynamic>>,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+              }
+              if (snapshot.hasError) {
+                return Center(child: Text('Error: ${snapshot.error}'));
+              }
+              final rows = snapshot.data ?? <dynamic>[];
+              if (rows.isEmpty) {
+                return const Center(
+                  child: Text('No artifacts yet', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                );
+              }
+              final artifacts = rows.whereType<Map<String, dynamic>>().toList();
+              return ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: artifacts.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final a = artifacts[index];
+                  return Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.description_outlined, color: AppColors.accent, size: 20),
+                      title: Text(
+                        a['title'] ?? 'Untitled',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${a['kind'] ?? 'file'} · v${a['current_version'] ?? 1}',
+                        style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Download',
+                        onPressed: () {
+                          final apiBase = Uri.base.origin;
+                          launchUrl(
+                            Uri.parse('$apiBase/api/v1/artifacts/${a['id']}/export'),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                        icon: const Icon(Icons.download, size: 18, color: AppColors.muted),
+                      ),
+                      onTap: () {
+                        // Open artifact in full-screen viewer
+                        Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => _ArtifactViewer(artifactId: a['id']),
+                        ));
+                      },
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Full-screen artifact viewer.
+class _ArtifactViewer extends StatelessWidget {
+  const _ArtifactViewer({required this.artifactId, super.key});
+
+  final String artifactId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Artifact'),
+        leading: const BackButton(),
+      ),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: context.app.api.get('/api/v1/artifacts/$artifactId') as Future<Map<String, dynamic>>,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+          final data = snapshot.data ?? <String, dynamic>{};
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  data['title'] ?? 'Untitled',
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${data['kind'] ?? 'file'} · v${data['current_version'] ?? 1}',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    data['content'] ?? '(empty)',
+                    style: const TextStyle(fontSize: 14, height: 1.6),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () {
+                        final apiBase = Uri.base.origin;
+                        launchUrl(
+                          Uri.parse('$apiBase/api/v1/artifacts/$artifactId/export'),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                      icon: const Icon(Icons.download, size: 18),
+                      label: const Text('Download'),
+                    ),
+                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

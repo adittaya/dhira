@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:html' as html;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -12,73 +13,25 @@ import '../../models/models.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/chat_icon.dart';
 import '../../widgets/common.dart';
-import '../../widgets/composer.dart';
 import '../../widgets/messaging.dart';
-import '../../widgets/run_activity_timeline.dart';
+import '../../widgets/activity_timeline.dart';
 import '../artifacts/artifacts_screen.dart';
+import 'components/chat_header.dart';
+import 'components/conversation_message.dart';
+import 'components/agent_activity_summary.dart';
+import 'components/chat_composer.dart';
+import 'components/turn_activity_sheet.dart';
+import 'components/model_selection_sheet.dart';
+import 'components/thinking_effort_sheet.dart';
+import 'components/permissions_sheet.dart';
+import 'components/attachment_action_sheet.dart';
+import 'components/artifact_viewer.dart';
+import 'components/artifact_attachment.dart';
 import 'dynamic_ui/dynamic_component.dart';
 import 'mentions/mention_models.dart';
 import 'mentions/mention_panel.dart';
 import 'dynamic_ui/widgets/upload_support.dart';
-
-class _ApprovalBanner extends StatelessWidget {
-  const _ApprovalBanner({
-    required this.label,
-    required this.busy,
-    required this.onApprove,
-    required this.onDeny,
-  });
-
-  final String label;
-  final bool busy;
-  final VoidCallback onApprove;
-  final VoidCallback onDeny;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        color: AppColors.accent.withOpacity(0.12),
-        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-        child: Row(
-          children: [
-            const Icon(Icons.lock_clock, size: 16, color: AppColors.accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Approval needed: $label',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface),
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (busy)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else ...[
-              TextButton(
-                onPressed: onDeny,
-                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                child: const Text('Deny'),
-              ),
-              const SizedBox(width: 4),
-              FilledButton(onPressed: onApprove, child: const Text('Approve')),
-            ],
-          ],
-        ),
-      );
-}
-
-class _MentionToken {
-  const _MentionToken({required this.start, required this.end, required this.query});
-
-  final int start;
-  final int end;
-  final String query;
-}
+import 'rich/content_blocks.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -86,13 +39,18 @@ class ChatScreen extends StatefulWidget {
     this.onOpenProjects,
     this.onOpenConnectors,
     this.onOpenFiles,
+    this.selectedChatId,
+    this.onSelectChat,
+    this.onNewChat,
+    this.drawer,
     super.key,
   });
 
-  /// Incrementing this value selects the "new chat" state.
   final int revision;
-
-  /// Optional tab shortcuts used by the mobile conversation overlay menu.
+  final String? selectedChatId;
+  final ValueChanged<String>? onSelectChat;
+  final VoidCallback? onNewChat;
+  final Widget? drawer;
   final VoidCallback? onOpenProjects;
   final VoidCallback? onOpenConnectors;
   final VoidCallback? onOpenFiles;
@@ -104,8 +62,6 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _controller = TextEditingController();
   final _composerFocus = FocusNode();
-  final _searchController = TextEditingController();
-  final _submenuSearchController = TextEditingController();
   final _scroll = ScrollController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final List<String> _contextChips = <String>[];
@@ -115,23 +71,19 @@ class _ChatScreenState extends State<ChatScreen> {
   Timer? _toastTimer;
   Timer? _mentionDebounce;
   String? _mentionQuery;
+  MentionType? _mentionFilter;
   String? _thinkingLevel;
   List<MentionItem> _mentions = <MentionItem>[];
   bool _mentionsLoading = false;
   String? _mentionsError;
   int _mentionSelectedIndex = 0;
   int _mentionRequestId = 0;
-  MentionType? _mentionFilter;
   bool _menuOpen = false;
   String? _submenu;
-  bool _showScrollDown = false;
-  bool _toastVisible = false;
-  String _toastText = '';
-
+  String? _selectedChatId;
   List<Chat> _chats = <Chat>[];
   Chat? _chat;
   List<ChatMessage> _messages = <ChatMessage>[];
-  List<String> _suggestions = <String>[];
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -139,16 +91,19 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _queuedPrompt;
   String? _pendingChatId;
   bool _pendingNewChat = false;
-  StreamSubscription<dynamic>? _runSubscription;
-  String _streamedText = '';
-  String? _activeRunId;
-  String? _lastFailedPrompt;
-  String? _lastSentPrompt;
-  final List<RunActivityEntry> _activityEntries = <RunActivityEntry>[];
+  String? _externalChatId;
+  List<RunActivityEntry> _activityEntries = <RunActivityEntry>[];
   bool _activityActive = false;
   String? _pendingApprovalId;
   String _pendingApprovalLabel = '';
   bool _approving = false;
+  String? _lastFailedPrompt;
+  String? _lastSentPrompt;
+  String? _streamedText;
+  StreamSubscription<dynamic>? _runSubscription;
+  String? _activeRunId;
+  List<String> _suggestions = <String>[];
+  bool _showScrollDown = false;
 
   static const _streamingMessageId = 'local-streaming';
 
@@ -162,6 +117,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (queued != null && queued.trim().isNotEmpty) {
       _queuedPrompt = queued.trim();
     }
+    _externalChatId = widget.selectedChatId;
     _scroll.addListener(_onScroll);
     _loadChats();
     context.app.loadActivatedModels();
@@ -170,6 +126,16 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.selectedChatId != null && widget.selectedChatId != _externalChatId) {
+      _externalChatId = widget.selectedChatId;
+      final match = _chats.where((chat) => chat.id == widget.selectedChatId).toList();
+      if (match.isNotEmpty) {
+        _selectChat(match.first);
+      } else {
+        _openChatById(widget.selectedChatId!);
+      }
+      return;
+    }
     if (oldWidget.revision != widget.revision) {
       _lastRevision = widget.revision;
       final wantsNewChat = context.app.takePendingNewChat();
@@ -201,8 +167,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _mentionDebounce?.cancel();
     _composerFocus.dispose();
     _controller.dispose();
-    _searchController.dispose();
-    _submenuSearchController.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
@@ -213,8 +177,10 @@ class _ChatScreenState extends State<ChatScreen> {
     if (workspace == null) return;
     setState(() => _loading = true);
     try {
-      final rows = await context.app.api
-          .get('/api/v1/workspaces/${workspace.id}/chats', query: {'limit': '50'}) as List<dynamic>;
+      final rows = await context.app.api.get(
+        '/api/v1/workspaces/${workspace.id}/chats',
+        query: {'limit': '50'},
+      ) as List<dynamic>;
       final chats = rows.whereType<Map<String, dynamic>>().map(Chat.fromJson).toList();
       if (!mounted) return;
       setState(() {
@@ -280,6 +246,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _pendingApprovalId = null;
       _pendingApprovalLabel = '';
       _approving = false;
+      _externalChatId = null;
       _controller.text = prompt ?? '';
     });
     unawaited(_loadSuggestions());
@@ -342,6 +309,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _pendingApprovalLabel = '';
       _approving = false;
     });
+    widget.onSelectChat?.call(chat.id);
     try {
       final rows = await context.app.api.get('/api/v1/chats/${chat.id}/messages') as List<dynamic>;
       if (!mounted) return;
@@ -395,7 +363,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (match == null) return null;
     final matched = match.group(0)!;
     final start = matched.startsWith('@') ? match.start : match.start + 1;
-    return _MentionToken(start: start, end: end, query: match.group(1) ?? '');
+    return _MentionToken(start: start, end: end, query: match.group(1)!);
   }
 
   void _closeMentions() {
@@ -410,7 +378,6 @@ class _ChatScreenState extends State<ChatScreen> {
       _mentionsLoading = false;
       _mentionsError = null;
       _mentionSelectedIndex = 0;
-      _mentionFilter = null;
     });
   }
 
@@ -455,6 +422,7 @@ class _ChatScreenState extends State<ChatScreen> {
           .whereType<Map<String, dynamic>>()
           .map(MentionItem.fromJson)
           .toList();
+      if (!mounted || requestId != _mentionRequestId || _mentionQuery != query) return;
       setState(() {
         _mentions = rows;
         _mentionsLoading = false;
@@ -471,7 +439,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted || requestId != _mentionRequestId || _mentionQuery != query) return;
       setState(() {
         _mentionsLoading = false;
-        _mentionsError = 'Could not load mentions.';
+        _mentionsError = null;
       });
     }
   }
@@ -519,7 +487,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final isEnter = event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
-    final ctrlOrMeta = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+    final ctrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
     if (_mentionQuery == null) {
       if (isEnter && ctrlOrMeta) {
         if (!_sending && _activeRunId == null && _controller.text.trim().isNotEmpty) {
@@ -544,8 +513,7 @@ class _ChatScreenState extends State<ChatScreen> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      setState(() => _mentionSelectedIndex =
-          (_mentionSelectedIndex - 1) % visible.length);
+      setState(() => _mentionSelectedIndex = (_mentionSelectedIndex - 1) % visible.length);
       return KeyEventResult.handled;
     }
     if (isEnter || event.logicalKey == LogicalKeyboardKey.tab) {
@@ -555,36 +523,32 @@ class _ChatScreenState extends State<ChatScreen> {
     return KeyEventResult.ignored;
   }
 
-  Widget _mentionPanel(bool wide) => AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        alignment: Alignment.bottomCenter,
-        child: _mentionQuery == null
-            ? const SizedBox.shrink()
-            : MentionAutocompletePanel(
-                items: _visibleMentions,
-                query: _mentionQuery!,
-                loading: _mentionsLoading,
-                error: _mentionsError,
-                selectedIndex: _mentionSelectedIndex,
-                filter: _mentionFilter,
-                selectedKeys: _selectedMentions.keys.toSet(),
-                onFilterChanged: (type) => setState(() {
-                      _mentionFilter = type;
-                      _mentionSelectedIndex = 0;
-                    }),
-                onSelect: _selectMention,
-                onClose: _closeMentions,
-                onRetry: () {
-                  final query = _mentionQuery;
-                  if (query == null) return;
-                  final requestId = ++_mentionRequestId;
-                  setState(() => _mentionsLoading = true);
-                  _loadMentions(query, requestId);
-                },
-                wide: wide,
-              ),
-      );
+  Widget _mentionPanel(bool wide) {
+    if (_mentionQuery == null) return const SizedBox.shrink();
+    return MentionAutocompletePanel(
+      items: _visibleMentions,
+      query: _mentionQuery!,
+      loading: _mentionsLoading,
+      error: _mentionsError,
+      selectedIndex: _mentionSelectedIndex,
+      filter: _mentionFilter,
+      selectedKeys: _selectedMentions.keys.toSet(),
+      onFilterChanged: (type) => setState(() {
+        _mentionFilter = type;
+        _mentionSelectedIndex = 0;
+      }),
+      onSelect: _selectMention,
+      onClose: _closeMentions,
+      onRetry: () {
+        final query = _mentionQuery;
+        if (query == null) return;
+        final requestId = ++_mentionRequestId;
+        setState(() => _mentionsLoading = true);
+        _loadMentions(query, requestId);
+      },
+      wide: wide,
+    );
+  }
 
   void _showStreamingText(String text) {
     if (!mounted) return;
@@ -617,7 +581,6 @@ class _ChatScreenState extends State<ChatScreen> {
         finished = true;
         if (!completer.isCompleted) completer.complete();
       }
-
       void fail(Object error) {
         if (finished) return;
         finished = true;
@@ -631,14 +594,15 @@ class _ChatScreenState extends State<ChatScreen> {
             final seq = int.tryParse(event.id ?? '') ?? lastEventId + 1;
             if (seq > lastEventId) lastEventId = seq;
             final data = jsonDecode(event.data) as Map<String, dynamic>;
-            _progressActivity(event.event, data);
+            _recordActivityEvent(event.event, data);
             switch (event.event) {
               case 'assistant.delta':
                 final delta = (data['delta'] ?? data['content'])?.toString() ?? '';
                 if (delta.isNotEmpty) {
-                  _streamedText += delta;
-                  _showStreamingText(_streamedText);
+                  _streamedText = (_streamedText ?? '') + delta;
+                  _showStreamingText(_streamedText!);
                 }
+                break;
               case 'approval.required':
                 final approvalId = (data['approval_id'] ?? '').toString();
                 final label = (data['name'] ?? data['tool'] ?? 'this action').toString();
@@ -650,14 +614,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 await _reloadMessages(chatId);
                 finish();
+                break;
               case 'ui.request':
               case 'ui.response':
                 await _reloadMessages(chatId);
+                break;
               case 'ui.update':
                 _applyUiUpdate(data);
+                break;
               case 'status':
                 await _reloadMessages(chatId);
                 finish();
+                break;
               case 'run.status':
                 final status = data['status']?.toString();
                 if (status == 'queued' || status == 'running') break;
@@ -670,6 +638,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 await _reloadMessages(chatId);
                 finish();
+                break;
               case 'run.finished':
                 final status = data['status']?.toString();
                 if (status == 'failed') {
@@ -680,6 +649,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 await _reloadMessages(chatId);
                 finish();
+                break;
             }
           } catch (error) {
             fail(error);
@@ -763,9 +733,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Posts a dynamic-UI response (contract §5). On success the chat reloads
-  /// (answered state + the continued run); on failure the component stays
-  /// interactive and the error is shown.
   Future<void> _respondUi(String interactionId, Map<String, dynamic> response) async {
     final chatId = _chat?.id;
     try {
@@ -787,8 +754,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// `ui.update` (contract §3): swap the in-memory role=="ui" message's
-  /// context.data for live plan/activity progress — no full reload.
   void _applyUiUpdate(Map<String, dynamic> data) {
     final interactionId = (data['interaction_id'] ?? '').toString();
     final update = data['data'];
@@ -822,13 +787,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _upsertActivity(String id, String label, RunActivityStatus status,
-      {String detail = '', String kind = ''}) {
+      {String detail = '', String kind = '', int? durationMs, String? error, VoidCallback? onRetry}) {
     if (!mounted) return;
     setState(() {
-      _activityActive = status == RunActivityStatus.running || status == RunActivityStatus.waiting || _activityActive;
-      if (status == RunActivityStatus.completed || status == RunActivityStatus.failed || status == RunActivityStatus.cancelled) {
-        // keep active true only when there are running entries
-      }
+      _activityActive = status == RunActivityStatus.running ||
+          status == RunActivityStatus.waiting || _activityActive;
       final index = _activityEntries.indexWhere((e) => e.id == id);
       final entry = RunActivityEntry(
         id: id,
@@ -837,6 +800,9 @@ class _ChatScreenState extends State<ChatScreen> {
         detail: detail,
         kind: kind,
         at: DateTime.now(),
+        durationMs: durationMs,
+        error: error,
+        onRetry: onRetry,
       );
       if (index >= 0) {
         _activityEntries[index] = _activityEntries[index].copyWith(
@@ -845,6 +811,9 @@ class _ChatScreenState extends State<ChatScreen> {
           detail: detail.isEmpty ? _activityEntries[index].detail : detail,
           kind: kind.isEmpty ? _activityEntries[index].kind : kind,
           at: DateTime.now(),
+          durationMs: durationMs ?? _activityEntries[index].durationMs,
+          error: error ?? _activityEntries[index].error,
+          onRetry: onRetry ?? _activityEntries[index].onRetry,
         );
       } else {
         _activityEntries.add(entry);
@@ -853,7 +822,8 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       _activityActive = _activityEntries.any((e) =>
-          e.status == RunActivityStatus.running || e.status == RunActivityStatus.waiting);
+          e.status == RunActivityStatus.running ||
+          e.status == RunActivityStatus.waiting);
     });
   }
 
@@ -872,10 +842,10 @@ class _ChatScreenState extends State<ChatScreen> {
         if (status == 'queued') _upsertActivity('run', 'Request queued', RunActivityStatus.running, kind: 'run');
         if (status == 'running') _upsertActivity('run', 'Working on your request', RunActivityStatus.running, kind: 'run');
         if (status == 'completed' || status == 'succeeded') _upsertActivity('run', 'Response ready', RunActivityStatus.completed, kind: 'run');
-        if (status == 'failed') _upsertActivity('run', 'Run failed', RunActivityStatus.failed, detail: error, kind: 'run');
+        if (status == 'failed') _upsertActivity('run', 'Run failed', RunActivityStatus.failed, detail: error, kind: 'run', error: error);
         if (status == 'cancelled') _upsertActivity('run', 'Run cancelled', RunActivityStatus.cancelled, kind: 'run');
         if (status == 'awaiting_approval' || status == 'awaiting_ui') {
-          _upsertActivity('run', 'Waiting for your input', RunActivityStatus.waiting, kind: 'run');
+          _upsertActivity('run', 'Waiting for your input', RunActivityStatus.waiting, kind: 'ui');
         }
         if (status == 'completed' || status == 'succeeded' || status == 'failed' || status == 'cancelled') {
           _activityActive = false;
@@ -897,7 +867,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final failed = statusText == 'failed' || statusText == 'error';
         _upsertActivity(id, name.isEmpty ? (failed ? 'Tool failed' : 'Tool complete') : (failed ? 'Tool failed: $name' : 'Tool complete: $name'),
             failed ? RunActivityStatus.failed : RunActivityStatus.completed,
-            detail: failed ? error : '', kind: 'tool');
+            detail: failed ? error : '', kind: 'tool', error: failed ? error : null);
         return;
       case 'step.started':
       case 'step.progress':
@@ -910,7 +880,7 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       case 'step.failed':
         final id = (data['step_id'] ?? data['id'] ?? 'step:$name').toString();
-        _upsertActivity(id, name.isEmpty ? 'Step failed' : name, RunActivityStatus.failed, detail: error, kind: 'step');
+        _upsertActivity(id, name.isEmpty ? 'Step failed' : name, RunActivityStatus.failed, detail: error, kind: 'step', error: error);
         return;
       case 'subagent.started':
       case 'subagent.progress':
@@ -923,7 +893,7 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       case 'subagent.failed':
         final id = (data['subagent_id'] ?? data['id'] ?? 'subagent:$name').toString();
-        _upsertActivity(id, name.isEmpty ? 'Specialist failed' : 'Specialist: $name', RunActivityStatus.failed, detail: error, kind: 'subagent');
+        _upsertActivity(id, name.isEmpty ? 'Specialist failed' : 'Specialist: $name', RunActivityStatus.failed, detail: error, kind: 'subagent', error: error);
         return;
       case 'workflow.started':
       case 'workflow.progress':
@@ -936,7 +906,7 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       case 'workflow.failed':
         final id = (data['workflow_id'] ?? data['id'] ?? 'workflow:$name').toString();
-        _upsertActivity(id, name.isEmpty ? 'Workflow failed' : 'Workflow: $name', RunActivityStatus.failed, detail: error, kind: 'workflow');
+        _upsertActivity(id, name.isEmpty ? 'Workflow failed' : 'Workflow: $name', RunActivityStatus.failed, detail: error, kind: 'workflow', error: error);
         return;
       case 'ui.request':
         _upsertActivity('ui', name.isEmpty ? 'Waiting for your input' : 'Input needed: $name', RunActivityStatus.waiting, kind: 'ui');
@@ -960,7 +930,7 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       case 'background_task.failed':
         final id = (data['task_id'] ?? data['id'] ?? 'bg:$name').toString();
-        _upsertActivity(id, name.isEmpty ? 'Background task failed' : 'Background: $name', RunActivityStatus.failed, detail: error, kind: 'background');
+        _upsertActivity(id, name.isEmpty ? 'Background task failed' : 'Background: $name', RunActivityStatus.failed, detail: error, kind: 'workflow', error: error);
         return;
       default:
         return;
@@ -970,14 +940,12 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _progressActivity(String? type, Map<String, dynamic> data) {
     _recordActivityEvent(type, data);
     String label() {
-      final value =
-          data['name'] ?? data['tool'] ?? data['label'] ?? data['title'] ?? data['task'];
+      final value = data['name'] ?? data['tool'] ?? data['label'] ?? data['title'] ?? data['task'];
       return value?.toString() ?? '';
     }
     final status = data['status']?.toString() ?? '';
     switch (type) {
-      case 'assistant.thinking':
-        return 'Thinking…';
+      case 'assistant.thinking': return 'Thinking…';
       case 'tool.started':
         final name = label();
         return name.isEmpty ? 'Using a tool…' : 'Using $name…';
@@ -988,52 +956,40 @@ class _ChatScreenState extends State<ChatScreen> {
       case 'step.progress':
         final name = label();
         return name.isEmpty ? 'Working…' : 'Step: $name';
-      case 'step.finished':
-        return 'Step complete';
+      case 'step.finished': return 'Step complete';
       case 'subagent.started':
       case 'subagent.progress':
         final name = label();
         return name.isEmpty ? 'Subagent working…' : 'Subagent: $name';
-      case 'subagent.finished':
-        return 'Subagent complete';
+      case 'subagent.finished': return 'Subagent complete';
       case 'workflow.started':
       case 'workflow.progress':
         final name = label();
         return name.isEmpty ? 'Workflow running…' : 'Workflow: $name';
-      case 'workflow.finished':
-        return 'Workflow complete';
+      case 'workflow.finished': return 'Workflow complete';
       case 'ui.request':
         final component = data['component_type']?.toString() ?? 'input';
         return 'Agent requested input: $component';
-      case 'ui.update':
-        return 'Updating live view…';
+      case 'ui.update': return 'Updating live view…';
       case 'artifact.created':
         final title = data['title']?.toString() ?? 'artifact';
         return 'Created artifact: $title';
-      case 'artifact.version':
-        return 'Artifact updated (v${data['version'] ?? ''})';
-      case 'link.created':
-        return 'Link added';
+      case 'artifact.version': return 'Artifact updated (v${data['version'] ?? ''})';
+      case 'link.created': return 'Link added';
       case 'background_task.started':
       case 'background_task.progress':
         final task = label();
         return task.isEmpty ? 'Background task…' : 'Background: $task';
-      case 'background_task.finished':
-        return 'Background task complete';
-      case 'background_task.failed':
-        return 'Background task failed';
-      case 'step.failed':
-        return 'Step failed';
+      case 'background_task.finished': return 'Background task complete';
+      case 'background_task.failed': return 'Background task failed';
+      case 'step.failed': return 'Step failed';
       case 'subagent.failed':
-      case 'workflow.failed': {
+      case 'workflow.failed':
         final name = label();
         final kind = type == 'subagent.failed' ? 'Subagent' : 'Workflow';
         return name.isEmpty ? '$kind failed' : '$kind failed: $name';
-      }
-      case 'link.removed':
-        return 'Link removed';
-      default:
-        return null;
+      case 'link.removed': return 'Link removed';
+      default: return null;
     }
   }
 
@@ -1155,7 +1111,7 @@ class _ChatScreenState extends State<ChatScreen> {
         });
         showAppSnackBar(
           context,
-          posted ? 'The run stopped before it finished.' : 'Could not send the message. You can retry.',
+          posted ? 'The run stopped before it finished.' : 'Could not send the message. You can try again.',
           isError: true,
         );
       }
@@ -1200,129 +1156,105 @@ class _ChatScreenState extends State<ChatScreen> {
     if (show != _showScrollDown && mounted) setState(() => _showScrollDown = show);
   }
 
-  void _scrollToLatest() {
-    if (!_scroll.hasClients) return;
-    _scroll.animateTo(
-      _scroll.position.maxScrollExtent,
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOut,
-    );
-  }
-
-  Future<void> _addContext() async {
-    final workspace = context.app.workspace;
-    if (workspace == null) return;
-    try {
-      final rows = await context.app.api
-          .get('/api/v1/workspaces/${workspace.id}/knowledge-sources') as List<dynamic>;
-      final sources = rows.whereType<Map<String, dynamic>>().map(KnowledgeSource.fromJson).toList();
-      if (!mounted) return;
-      final selected = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Attach context label'),
-          content: sources.isEmpty
-              ? const Text('No knowledge sources yet. Create one in the Knowledge tab first.')
-              : SizedBox(
-                  width: 320,
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: sources
-                        .map((source) => ListTile(
-                              title: Text(source.name),
-                              subtitle: Text(source.provider),
-                              onTap: () => Navigator.of(dialogContext).pop(source.name),
-                            ))
-                        .toList(),
-                  ),
-                ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-          ],
+  Widget _buildMessageTile(int index) {
+    final message = _messages[index];
+    final Widget child;
+    if (message.role == 'user') {
+      child = ConversationMessage(
+        message: message.content,
+        role: message.role,
+        onEdit: () => _editMessage(message),
+        onCopy: () => _copy(context, message.content),
+        isLatest: index == _messages.length - 1,
+        streaming: _sending && message.id == _streamingMessageId,
+      );
+    } else if (message.isUi) {
+      final interaction = UIInteraction.fromMessageContext(message.context);
+      child = DynamicComponent(
+        spec: DynamicComponentSpec(
+          id: interaction.id,
+          componentType: interaction.componentType,
+          data: interaction.data,
+          prompt: interaction.prompt,
+          status: interaction.status,
+          response: interaction.response,
+          onRespond: (response) => _respondUi(interaction.id, response),
         ),
       );
-      if (selected != null && !_contextChips.contains(selected)) {
-        setState(() => _contextChips.add(selected));
+    } else if (message.isTool) {
+      final first = message.content.split('\n').first.trim();
+      final label = first.isEmpty ? 'Updated the workspace' : first.length > 84 ? '${first.substring(0, 81)}…' : first;
+      child = StatusUpdateRow(text: label, detail: message.content);
+    } else {
+      final isLatestAssistant = !_messages.skip(index + 1).any((m) => m.role == 'assistant' && !m.isUi);
+      final blocks = parseBlocks(message.context);
+      if (blocks.isNotEmpty) {
+        child = AssistantMessageBlock(
+          message: message,
+          onMore: _showMessageDetails,
+          onRegenerate: () => _regenerateFromAssistant(index),
+          onExport: () => _exportMessage(message),
+          isLatest: isLatestAssistant,
+          streaming: _sending && message.id == _streamingMessageId,
+        );
+      } else {
+        child = ConversationMessage(
+          message: message.content,
+          role: message.role,
+          onRegenerate: () => _regenerateFromAssistant(index),
+          onRetry: () => _retryLast(),
+          onCopy: () => _copy(context, message.content),
+          isLatest: isLatestAssistant,
+          streaming: _sending && message.id == _streamingMessageId,
+        );
       }
-    } on ApiException catch (exc) {
-      if (mounted) showAppSnackBar(context, exc.message, isError: true);
     }
+    return child;
   }
 
-  static const List<MessagingMenuItem> _contextItems = <MessagingMenuItem>[
-    MessagingMenuItem(id: 'projects', label: 'Projects', icon: Icons.grid_view_outlined),
-    MessagingMenuItem(id: 'connectors', label: 'Connectors', icon: Icons.hub_outlined),
-    MessagingMenuItem(id: 'artifacts', label: 'Artifacts', icon: Icons.auto_awesome_motion, trailingChevron: false),
-    MessagingMenuItem(
-      id: 'your_files',
-      label: 'Your files',
-      icon: Icons.description_outlined,
-      trailingChevron: false,
-      trailingChevrons: true,
-    ),
-    MessagingMenuItem(id: 'attach_files', label: 'Attach files', icon: Icons.attach_file, trailingChevron: false),
-  ];
-
-  static const List<MessagingChoice> _connectorChoices = <MessagingChoice>[
-    MessagingChoice(id: 'gmail', label: 'Gmail', icon: Icons.mail, letter: 'M', color: Color(0xFFEA4335)),
-    MessagingChoice(id: 'slack', label: 'Slack', icon: Icons.tag, letter: '#', color: Color(0xFF36C5F0)),
-    MessagingChoice(id: 'google_maps', label: 'Google Maps Platform', icon: Icons.place, color: Color(0xFFEA4335)),
-    MessagingChoice(id: 'google_drive', label: 'Google Drive', icon: Icons.change_history, color: Color(0xFF34A853)),
-    MessagingChoice(id: 'firecrawl', label: 'Firecrawl', icon: Icons.local_fire_department, color: Color(0xFFFF5E1C)),
-    MessagingChoice(id: 'google_search_console', label: 'Google Search Console', icon: Icons.search, letter: 'G', color: Color(0xFF4285F4)),
-  ];
-
-  List<MessagingChoice> get _visibleConnectorChoices {
-    final query = _submenuSearchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _connectorChoices;
-    return _connectorChoices.where((item) => item.label.toLowerCase().contains(query)).toList();
+  void _editMessage(ChatMessage message) {
+    if (_sending || _activeRunId != null) return;
+    _controller.text = message.content;
+    _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+    _composerFocus.requestFocus();
+    showAppSnackBar(context, 'Message loaded for editing.');
   }
 
-  List<MessagingChoice> get _visibleProjectChoices {
-    final query = _submenuSearchController.text.trim().toLowerCase();
-    final rows = _chats
-        .where((chat) => query.isEmpty || chat.title.toLowerCase().contains(query))
-        .map(
-          (chat) => MessagingChoice(
-            id: chat.id,
-            label: chat.title,
-            icon: Icons.diamond_outlined,
-            color: Colors.white70,
-          ),
-        )
-        .toList();
-    return rows;
+  void _regenerateFromAssistant(int assistantIndex) {
+    if (_sending || _activeRunId != null) return;
+    String? prompt;
+    for (var i = assistantIndex - 1; i >= 0; i--) {
+      final m = _messages[i];
+      if (m.role == 'user' && m.content.trim().isNotEmpty) {
+        prompt = m.content.trim();
+        break;
+      }
+    }
+    if (prompt == null) {
+      showAppSnackBar(context, 'No user message to regenerate from.', isError: true);
+      return;
+    }
+    _controller.text = prompt;
+    _send();
   }
 
-  List<MessagingMenuItem> get _visibleContextItems {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _contextItems;
-    return _contextItems.where((item) => item.label.toLowerCase().contains(query)).toList();
+  void _exportMessage(ChatMessage message) {
+    final content = message.content.trim();
+    if (content.isEmpty) {
+      showAppSnackBar(context, 'Nothing to export.', isError: true);
+      return;
+    }
+    final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+    final data = 'export:dhira_message\ntitle: ${_chat?.title ?? 'Export'}\ndate: $timestamp\n---\n$content';
+    final blob = html.Blob([data]);
+    final url = html.Url.createObjectUrlFromBlob(blob);
+    final anchor = html.AnchorElement(href: url)
+      ..setAttribute('download', 'dhira_export_$timestamp.txt')
+      ..click();
+    html.Url.revokeObjectUrl(url);
+    showAppSnackBar(context, 'Message exported.');
   }
 
-  void _toggleMenu() {
-    _closeMentions();
-    setState(() {
-      _menuOpen = !_menuOpen;
-      _submenu = null;
-      _searchController.clear();
-      _submenuSearchController.clear();
-    });
-  }
-
-  void _showToast(String text) {
-    _toastTimer?.cancel();
-    setState(() {
-      _toastText = text;
-      _toastVisible = true;
-    });
-    _toastTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _toastVisible = false);
-    });
-  }
 
   String _mimeFor(String name) {
     switch (name.split('.').last.toLowerCase()) {
@@ -1333,6 +1265,8 @@ class _ChatScreenState extends State<ChatScreen> {
         return 'image/jpeg';
       case 'gif':
         return 'image/gif';
+      case 'webp':
+        return 'image/webp';
       case 'pdf':
         return 'application/pdf';
       case 'txt':
@@ -1345,6 +1279,7 @@ class _ChatScreenState extends State<ChatScreen> {
       case 'mp4':
         return 'video/mp4';
       case 'mp3':
+      case 'wav':
         return 'audio/mpeg';
       default:
         return 'application/octet-stream';
@@ -1391,182 +1326,216 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _onContextTap(String id) {
-    if (id == 'attach_files') {
-      setState(() {
-        _menuOpen = false;
-        _submenu = null;
-      });
-      _attachFiles();
-      return;
-    }
-    if (id == 'projects' || id == 'connectors') {
-      setState(() {
-        _submenu = id;
-        _submenuSearchController.clear();
-      });
-      return;
-    }
-    if (id == 'artifacts') {
-      setState(() {
-        _menuOpen = false;
-        _submenu = null;
-      });
-      Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => const ArtifactsScreen(),
-      ));
-      return;
-    }
-    setState(() {
-      _menuOpen = false;
-      _submenu = null;
-    });
-    if (id == 'your_files') {
-      widget.onOpenFiles?.call();
-    } else {
-      Navigator.of(context).maybePop();
-    }
-  }
-
-  void _onChoiceTap(String id) {
-    if (_submenu == 'projects') {
-      final match = _chats.where((chat) => chat.id == id).toList();
-      setState(() {
-        _menuOpen = false;
-        _submenu = null;
-      });
-      if (match.isNotEmpty) _selectChat(match.first);
-      return;
-    }
-    setState(() {
-      _menuOpen = false;
-      _submenu = null;
-    });
-    widget.onOpenConnectors?.call();
-  }
-
-  String _chatTime() {
-    final times = _messages.map((message) => message.createdAt).whereType<DateTime>().toList();
-    if (times.length < 2) return 'just now';
-    final diff = times.last.difference(times.first);
-    if (diff.inMinutes < 1) return 'under a minute';
-    if (diff.inHours < 1) return '${diff.inMinutes}m ${diff.inSeconds % 60}s';
-    if (diff.inDays < 1) return '${diff.inHours}h ${diff.inMinutes % 60}m';
-    return '${diff.inDays}d ${diff.inHours % 24}h';
-  }
-
-  Future<void> _updateActiveChat({
-    String? title,
-    bool? pinned,
-    bool? archived,
-    String? icon,
-  }) async {
-    final chat = _chat;
-    if (chat == null) {
-      showAppSnackBar(context, 'Start a chat before changing its settings.');
-      return;
-    }
-    try {
-      final updated = await context.app.updateChat(
-        chat.id,
-        title: title,
-        pinned: pinned,
-        archived: archived,
-        icon: icon,
-      );
-      if (!mounted) return;
-      setState(() {
-        _chat = updated;
-        final index = _chats.indexWhere((item) => item.id == updated.id);
-        if (index >= 0) _chats[index] = updated;
-      });
-    } on ApiException catch (exc) {
-      if (mounted) showAppSnackBar(context, exc.message, isError: true);
-    }
-  }
-
-  Future<void> _renameActiveChat() async {
-    final chat = _chat;
-    if (chat == null) return;
-    final controller = TextEditingController(text: chat.title);
-    final saved = await showDialog<bool>(
+  void _showAttachmentMenu() {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF222222),
-        title: const Text('Rename chat', style: TextStyle(color: Colors.white)),
-        content: TextField(controller: controller, style: const TextStyle(color: Colors.white)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppShapes.bottomSheetTopRadius)),
+      ),
+      builder: (sheetContext) => Material(
+        color: AppColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppShapes.bottomSheetTopRadius)),
+        child: SafeArea(
+          top: false,
+          child: AttachmentActionSheet(
+            onPhotos: () {
+              Navigator.of(sheetContext).pop();
+              _showToast('Photos coming soon');
+            },
+            onCamera: () {
+              Navigator.of(sheetContext).pop();
+              _showToast('Camera coming soon');
+            },
+            onFiles: () {
+              Navigator.of(sheetContext).pop();
+              _attachFiles();
+            },
+            onBrowser: () {
+              Navigator.of(sheetContext).pop();
+              _showToast('Browser coming soon');
+            },
+            onMentions: () {
+              Navigator.of(sheetContext).pop();
+              final text = _controller.text;
+              _controller.value = TextEditingValue(
+                text: '$text@',
+                selection: TextSelection.collapsed(offset: text.length + 1),
+              );
+              _composerFocus.requestFocus();
+              _onComposerChanged(_controller.text);
+            },
+            onActions: () {
+              Navigator.of(sheetContext).pop();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const ArtifactsScreen()),
+              );
+            },
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Save'),
-          ),
+        ),
+      ),
+    );
+  }
+
+  void _onSuggestion(String text) {
+    _controller.text = text;
+    _send();
+  }
+
+  void _showToast(String text, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.auto_awesome, size: 64, color: AppColors.textMuted),
+          const SizedBox(height: 16),
+          Text('Start a new chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+          const SizedBox(height: 8),
+          Text('Ask anything to create a real run.', style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
         ],
       ),
     );
-    if (saved == true && controller.text.trim().isNotEmpty) {
-      await _updateActiveChat(title: controller.text.trim());
-    }
   }
 
-  Future<void> _changeActiveIcon() async {
-    final labels = <String, String>{
-      'pin': 'Pinned',
-      'rocket': 'Launch',
-      'clapperboard': 'Video',
-      'chart': 'Analytics',
-      'brain': 'Ideas',
-      'palette': 'Design',
-    };
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        backgroundColor: const Color(0xFF222222),
-        title: const Text('Change icon', style: TextStyle(color: Colors.white)),
-        children: labels.entries
-            .map(
-              (entry) => SimpleDialogOption(
-                onPressed: () => Navigator.of(dialogContext).pop(entry.key),
-                child: Row(
-                  children: [
-                    ChatIcon(entry.key, size: 24),
-                    const SizedBox(width: 12),
-                    Text(entry.value, style: const TextStyle(color: Colors.white, fontSize: 14)),
-                  ],
-                ),
+  @override
+  Widget build(BuildContext context) {
+    final title = _chat?.title ?? 'New chat';
+    final activityCount = _activityEntries.where((e) => e.status == RunActivityStatus.running || e.status == RunActivityStatus.waiting).length;
+
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: AppColors.conversationBackground,
+      drawer: widget.drawer,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Compact header
+            ChatHeader(
+              title: title,
+              onBack: () {
+                if (widget.drawer != null) {
+                  _scaffoldKey.currentState?.openDrawer();
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              },
+              onActivityTap: () => _showTurnActivitySheet(),
+              onMore: _showContextSheet,
+              activityCount: activityCount,
+            ),
+            const Divider(height: 1, color: Colors.white12),
+
+            // Message list
+            Expanded(
+              child: _loading && _messages.isEmpty
+                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  : _messages.isEmpty
+                  ? const Center(child: Text('Start a new chat', style: TextStyle(color: AppColors.textMuted)))
+                  : ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+                      itemCount: _messages.length + (_sending ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == _messages.length) {
+                          return const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          );
+                        }
+                        return _buildMessageTile(index);
+                      },
+                    ),
+            ),
+
+            // Agent activity summary
+            if (_activityEntries.isNotEmpty)
+              AgentActivitySummary(
+                label: _activityEntries.last.label,
+                detail: _activityEntries.last.detail.isNotEmpty ? _activityEntries.last.detail : null,
+                status: _activityEntries.last.status,
+                kind: _activityEntries.last.kind,
+                durationMs: _activityEntries.last.durationMs,
+                error: _activityEntries.last.error,
+                onRetry: _activityEntries.last.onRetry,
+                onTap: () => _showTurnActivitySheet(),
               ),
-            )
-            .toList(),
-      ),
-    );
-    if (choice != null) await _updateActiveChat(icon: choice);
+
+              if (_pendingApprovalId != null)
+                _ApprovalBanner(
+                  label: _pendingApprovalLabel,
+                  busy: _approving,
+                  onApprove: () => _decideApproval(true),
+                  onDeny: () => _decideApproval(false),
+                ),
+
+                if (_suggestions.isNotEmpty && !_sending && _activeRunId == null && _mentionQuery == null)
+                  SizedBox(
+                    height: 56,
+                    child: SuggestionChips(suggestions: _suggestions, onTap: _onSuggestion),
+                  ),
+
+                _mentionPanel(true),
+
+                // Composer
+                ChatComposer(
+                  controller: _controller,
+                  focusNode: _composerFocus,
+                  onSend: _send,
+                  onChanged: _onComposerChanged,
+                  onKeyEvent: _handleComposerKey,
+                  onAttachFiles: _attachFiles,
+                  onOpenAttachmentMenu: _showAttachmentMenu,
+                  onModelChanged: (model) => context.app.selectModel(model.provider, model.modelId),
+                  onThinkingChanged: (level) => setState(() => _thinkingLevel = level),
+                  onPermissionsChanged: (mode) => _showToast('Permission mode: $mode'),
+                  onVoiceInput: () => _showToast('Voice coming soon'),
+                  onStop: _activeRunId == null ? null : _stopRun,
+                  activatedModels: context.app.activatedModels,
+                  selectedProvider: context.app.selectedProvider,
+                  selectedModel: context.app.selectedModel,
+                  thinkingLevel: _thinkingLevel,
+                  sending: _sending,
+                  hint: 'Steer or ask',
+                  chips: _contextChips,
+                  onRemoveChip: (label) => setState(() {
+                    _contextChips.remove(label);
+                    _attachedFiles.removeWhere((item) => item.name == label);
+                  }),
+                  mentionChips: _selectedMentions.values.map(MentionChip.fromItem).toList(),
+                  onRemoveMention: _removeMentionChip,
+                ),
+              ],
+            ),
+          ),
+        );
   }
 
-  Future<void> _deleteActiveChat() async {
-    final chat = _chat;
-    if (chat == null) return;
-    final confirmed = await confirmDialog(
-      context,
-      title: 'Delete "${chat.title}"?',
-      message: 'This chat and its messages will be removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
-    if (!confirmed) return;
-    try {
-      await context.app.deleteChat(chat.id);
-      if (mounted) Navigator.of(context).maybePop();
-    } on ApiException catch (exc) {
-      if (mounted) showAppSnackBar(context, exc.message, isError: true);
-    }
-  }
-
-  void _showMessageDetails() {
+  void _showTurnActivitySheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppShapes.bottomSheetTopRadius)),
+      ),
+      builder: (_) => TurnActivitySheet(
+        entries: List<RunActivityEntry>.unmodifiable(_activityEntries),
+        active: _activityActive || _sending,
+      ),
+    );
+  }
+
+  void _showContextSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF1E1E1E),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -1584,563 +1553,90 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  void _showContextSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => ContextSheet(
-          attachedFiles: List<StagedFile>.unmodifiable(_attachedFiles),
-          contextLabels: List<String>.unmodifiable(_contextChips),
-          onRemoveFile: (file) {
-            setState(() {
-              _attachedFiles.removeWhere((item) => item == file);
-              _contextChips.remove(file.name);
-            });
-            setSheetState(() {});
-          },
-          onRemoveLabel: (label) {
-            setState(() {
-              _contextChips.remove(label);
-              _attachedFiles.removeWhere((item) => item.name == label);
-            });
-            setSheetState(() {});
-          },
-          onAction: (label) {
-            Navigator.of(context).maybePop();
-            if (label == 'Attach files') {
-              _attachFiles();
-            } else if (label == 'Add context') {
-              widget.onOpenFiles?.call();
-            }
-          },
-        ),
-      ),
-    );
+  void _showMessageDetails() {
+    _showContextSheet();
   }
 
-  Future<void> _handleChatSetting(String label) async {
-    Navigator.of(context).maybePop();
-    if (label == 'Pin chat' || label == 'Unpin chat') {
-      await _updateActiveChat(pinned: label == 'Pin chat');
-    } else if (label == 'Rename') {
-      await _renameActiveChat();
-    } else if (label == 'Change icon') {
-      await _changeActiveIcon();
-    } else if (label == 'Archive' || label == 'Unarchive') {
-      await _updateActiveChat(archived: label == 'Archive');
-    } else if (label == 'Delete') {
-      await _deleteActiveChat();
-    }
+  void _showChatSettings() {}
+
+  void _showWorkspaceSelector() {}
+
+  String _chatTime() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
   }
 
-  void _showChatSettings() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => ChatSettingsSheet(
-        pinned: _chat?.pinned ?? false,
-        archived: _chat?.archived ?? false,
-        onAction: _handleChatSetting,
-      ),
-    );
-  }
+  String? _lastFailedPromptValue;
+  String? _lastSentPromptValue;
 
-  void _onSuggestion(String text) {
-    _controller.text = text;
-    _send();
-  }
-
-  void _useDraftText(String text) {
-    if (!mounted) return;
-    _controller.text = text;
-    _controller.selection = TextSelection.collapsed(offset: text.length);
-    showAppSnackBar(context, 'Message inserted into the composer.');
-  }
-
-  void _editMessage(ChatMessage message) {
-    if (_sending || _activeRunId != null) return;
-    _controller.text = message.content;
-    _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
-    _composerFocus.requestFocus();
-    showAppSnackBar(context, 'Message loaded for editing.');
-  }
-
-  void _regenerateFromAssistant(int assistantIndex) {
-    if (_sending || _activeRunId != null) return;
-    String? prompt;
-    for (var i = assistantIndex - 1; i >= 0; i--) {
-      final m = _messages[i];
-      if (m.role == 'user' && m.content.trim().isNotEmpty) {
-        prompt = m.content.trim();
-        break;
-      }
-    }
-    if (prompt == null) {
-      showAppSnackBar(context, 'No user message to regenerate from.', isError: true);
-      return;
-    }
-    _controller.text = prompt;
-    _send();
-  }
-
-  Widget _messageTile(int index) {
-    final message = _messages[index];
-    final Widget child;
-    if (message.role == 'user') {
-      child = UserMessageBubble(message: message, onEdit: () => _editMessage(message));
-    } else if (message.isUi) {
-      final interaction = UIInteraction.fromMessageContext(message.context);
-      child = DynamicComponent(
-        spec: DynamicComponentSpec(
-          id: interaction.id,
-          componentType: interaction.componentType,
-          data: interaction.data,
-          prompt: interaction.prompt,
-          status: interaction.status,
-          response: interaction.response,
-          onRespond: (response) => _respondUi(interaction.id, response),
-        ),
-      );
-    } else if (message.isTool) {
-      final first = message.content.split('\n').first.trim();
-      final label = first.isEmpty
-          ? 'Updated the workspace'
-          : first.length > 84
-              ? '${first.substring(0, 81)}…'
-              : first;
-      child = StatusUpdateRow(text: label, detail: message.content);
-    } else {
-      final isLatestAssistant = !_messages.skip(index + 1).any((m) => m.role == 'assistant' && !m.isUi);
-      child = AssistantMessageBlock(
-        message: message,
-        onMore: _showMessageDetails,
-        onUseText: _useDraftText,
-        onRegenerate: () => _regenerateFromAssistant(index),
-        isLatest: isLatestAssistant,
-        streaming: _sending && message.id == _streamingMessageId,
-      );
-    }
-    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduceMotion) return child;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('msg-${message.id}'),
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, c) => Opacity(
-        opacity: value,
-        child: Transform.translate(offset: Offset(0, (1 - value) * 6), child: c),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _wideMessages() {
-    if (_loading && _messages.isEmpty) {
-      return const LoadingView(label: 'Loading conversation…');
-    }
-    if (_messages.isEmpty) {
-      return const EmptyState(
-        icon: Icons.auto_awesome,
-        title: 'Start a new chat',
-        message: 'Ask a question. Agents and their tools are configured in the Agents tab.',
-      );
-    }
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      itemCount: _messages.length + (_sending ? 1 : 0),
-      itemBuilder: (context, index) {
-        final Widget tile;
-        if (index == _messages.length) {
-          tile = const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          );
-        } else {
-          tile = _messageTile(index);
-        }
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
-            child: tile,
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final conversation = Column(
-      children: [
-        if (_error != null)
-          Container(
-            width: double.infinity,
-            color: AppColors.danger.withOpacity(0.12),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(child: Text(_error!, style: const TextStyle(color: AppColors.danger, fontSize: 12))),
-                if (_lastFailedPrompt != null && !_sending)
-                  TextButton(onPressed: _retryLast, child: const Text('Retry')),
-              ],
-            ),
-          ),
-        Expanded(child: _wideMessages()),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 888),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_sending || _activityEntries.isNotEmpty)
-                  RunActivityTimeline(entries: List<RunActivityEntry>.unmodifiable(_activityEntries), active: _activityActive || _sending),
-                if (_pendingApprovalId != null)
-                  _ApprovalBanner(
-                    label: _pendingApprovalLabel,
-                    busy: _approving,
-                    onApprove: () => _decideApproval(true),
-                    onDeny: () => _decideApproval(false),
-                  ),
-                if (_suggestions.isNotEmpty && !_sending && _activeRunId == null && _mentionQuery == null)
-                  SuggestionChips(suggestions: _suggestions, onTap: _onSuggestion),
-                _mentionPanel(true),
-                Composer(
-                  controller: _controller,
-                  focusNode: _composerFocus,
-                  onSend: _send,
-                  onAddContext: _addContext,
-                  onAttachFiles: _attachFiles,
-                  onOpenArtifacts: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const ArtifactsScreen()),
-                  ),
-                  onChanged: _onComposerChanged,
-                  onKeyEvent: _handleComposerKey,
-                  sending: _sending,
-                  canStop: _activeRunId != null,
-                  onStop: _activeRunId == null ? null : _stopRun,
-                  chips: _contextChips,
-                  onRemoveChip: (chip) => setState(() {
-                        _contextChips.remove(chip);
-                        _attachedFiles.removeWhere((file) => file.name == chip);
-                      }),
-                  mentionChips: _selectedMentions.values.map(MentionChip.fromItem).toList(),
-                  onRemoveMention: _removeMentionChip,
-                  activatedModels: context.app.activatedModels,
-                  selectedProvider: context.app.selectedProvider,
-                  selectedModel: context.app.selectedModel,
-                  onModelChanged: (model) => context.app.selectModel(model.provider, model.modelId),
-                  thinkingLevel: _thinkingLevel,
-                  onThinkingChanged: (level) => setState(() => _thinkingLevel = level),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-
-    if (!wide) {
-      final title = _chat?.title ?? 'New chat';
-      return Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: Colors.black,
-        body: Stack(
-          children: [
-            SafeArea(
-              child: Column(
-                children: [
-                  MessagingTopBar(
-                    title: title,
-                    onClose: () => Navigator.of(context).maybePop(),
-                    onTitleTap: _showChatSettings,
-                    onContextTap: _showContextSheet,
-                  ),
-                  if (_error != null)
-                    Container(
-                      width: double.infinity,
-                      color: AppColors.danger.withOpacity(0.12),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Text(_error!, style: TextStyle(color: AppColors.danger, fontSize: 12)),
-                    ),
-                  Expanded(
-                    child: _loading && _messages.isEmpty
-                        ? const LoadingView(label: 'Loading conversation…')
-                        : _messages.isEmpty
-                            ? const EmptyState(
-                                icon: Icons.auto_awesome,
-                                title: 'Start a new chat',
-                                message: 'Ask anything to create a real run.',
-                              )
-                            : ListView.builder(
-                                controller: _scroll,
-                                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                                itemCount: _messages.length + (_sending ? 1 : 0),
-                                itemBuilder: (context, index) {
-                                  if (index == _messages.length) {
-                                    return const Padding(
-                                      padding: EdgeInsets.all(12),
-                                      child: Center(
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      ),
-                                    );
-                                  }
-                                  return _messageTile(index);
-                                },
-                              ),
-                  ),
-                  if (_lastFailedPrompt != null && !_sending)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _retryLast,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Retry last message'),
-                        ),
-                      ),
-                    ),
-                  if (_sending || _activityEntries.isNotEmpty)
-                    RunActivityTimeline(entries: List<RunActivityEntry>.unmodifiable(_activityEntries), active: _activityActive || _sending),
-                  if (_pendingApprovalId != null)
-                    _ApprovalBanner(
-                      label: _pendingApprovalLabel,
-                      busy: _approving,
-                      onApprove: () => _decideApproval(true),
-                      onDeny: () => _decideApproval(false),
-                    ),
-                  if (_suggestions.isNotEmpty && !_sending && _activeRunId == null && _mentionQuery == null)
-                    SuggestionChips(suggestions: _suggestions, onTap: _onSuggestion),
-                  _mentionPanel(false),
-                  MessagingComposer(
-                    controller: _controller,
-                    focusNode: _composerFocus,
-                    onSend: _send,
-                    onToggleMenu: _toggleMenu,
-                    onChanged: _onComposerChanged,
-                    onKeyEvent: _handleComposerKey,
-                    chips: _contextChips,
-                    onRemoveChip: (chip) => setState(() {
-                      _contextChips.remove(chip);
-                      _attachedFiles.removeWhere((file) => file.name == chip);
-                    }),
-                    mentionChips: _selectedMentions.values.map(MentionChip.fromItem).toList(),
-                    onRemoveMention: _removeMentionChip,
-                    activatedModels: context.app.activatedModels,
-                    selectedProvider: context.app.selectedProvider,
-                    selectedModel: context.app.selectedModel,
-                    onModelChanged: (model) => context.app.selectModel(model.provider, model.modelId),
-                    thinkingLevel: _thinkingLevel,
-                    onThinkingChanged: (level) => setState(() => _thinkingLevel = level),
-                    menuOpen: _menuOpen,
-                    sending: _sending,
-                    canStop: _activeRunId != null,
-                    onStop: _activeRunId == null ? null : _stopRun,
-                  ),
-                ],
-              ),
-            ),
-            if (_showScrollDown && !_menuOpen && _mentionQuery == null)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 152,
-                child: Center(
-                  child: InkWell(
-                    onTap: _scrollToLatest,
-                    borderRadius: BorderRadius.circular(21),
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2A2A2E),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFF5A5A5A)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.arrow_downward, size: 19, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            if (_menuOpen)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 82,
-                child: Center(
-                  child: _submenu == null
-                      ? ContextMenuOverlay(
-                          searchController: _searchController,
-                          onSearchChanged: (_) => setState(() {}),
-                          items: _visibleContextItems,
-                          highlightedId: 'projects',
-                          onTap: _onContextTap,
-                        )
-                      : SelectionMenuOverlay(
-                          hint: _submenu == 'projects' ? 'Search projects...' : 'Search connectors...',
-                          searchController: _submenuSearchController,
-                          onSearchChanged: (_) => setState(() {}),
-                          onBack: () => setState(() {
-                            _submenu = null;
-                            _submenuSearchController.clear();
-                          }),
-                          items: _submenu == 'projects'
-                              ? _visibleProjectChoices
-                              : _visibleConnectorChoices,
-                          highlightedId: _submenu == 'projects' && _chats.isNotEmpty
-                              ? _chats.first.id
-                              : '',
-                          onTap: _onChoiceTap,
-                        ),
-                ),
-              ),
-            if (_toastVisible)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 108,
-                child: Center(child: SavedToast(text: _toastText)),
-              ),
-          ],
-        ),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: InkWell(
-          onTap: _chat == null ? null : _showChatSettings,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    _chat?.title ?? 'New chat',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (_chat != null) ...[
-                  const SizedBox(width: 4),
-                  const Icon(Icons.keyboard_arrow_down, size: 18, color: AppColors.muted),
-                ],
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Context and attachments',
-            onPressed: _showContextSheet,
-            icon: Badge(
-              isLabelVisible: _attachedFiles.isNotEmpty || _contextChips.isNotEmpty,
-              label: Text('${_attachedFiles.length + _contextChips.length}'),
-              child: const Icon(Icons.attach_file),
-            ),
-          ),
-          if (_chat != null)
-            IconButton(
-              tooltip: 'Chat settings',
-              onPressed: _showChatSettings,
-              icon: const Icon(Icons.tune),
-            ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Row(
-        children: [
-          SizedBox(
-            width: 280,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(color: AppColors.surface),
-              child: _ChatListPane(
-                chats: _chats,
-                selectedId: _chat?.id,
-                onSelect: _selectChat,
-                onNew: _startNewChat,
-              ),
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: conversation),
-        ],
-      ),
+  void _copy(BuildContext context, String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Copied'), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)),
     );
   }
 }
 
-class _ChatListPane extends StatelessWidget {
-  const _ChatListPane({
-    required this.chats,
-    required this.selectedId,
-    required this.onSelect,
-    required this.onNew,
+
+class _ApprovalBanner extends StatelessWidget {
+  const _ApprovalBanner({
+    required this.label,
+    required this.busy,
+    required this.onApprove,
+    required this.onDeny,
   });
 
-  final List<Chat> chats;
-  final String? selectedId;
-  final ValueChanged<Chat> onSelect;
-  final VoidCallback onNew;
+  final String label;
+  final bool busy;
+  final VoidCallback onApprove;
+  final VoidCallback onDeny;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onNew,
-              icon: const Icon(Icons.add),
-              label: const Text('New chat'),
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: AppColors.accent.withValues(alpha: 0.12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+        child: Row(
+          children: [
+            const Icon(Icons.lock_clock, size: 16, color: AppColors.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Approval needed: $label',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            if (busy)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else ...[
+              TextButton(
+                onPressed: onDeny,
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                child: const Text('Deny'),
+              ),
+              const SizedBox(width: 4),
+              FilledButton(onPressed: onApprove, child: const Text('Approve')),
+            ],
+          ],
         ),
-        Expanded(
-          child: chats.isEmpty
-              ? EmptyState(icon: Icons.chat_bubble_outline, title: 'No chats', message: 'Start one to begin.')
-              : ListView.separated(
-                  itemCount: chats.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final chat = chats[index];
-                    return ListTile(
-                      selected: chat.id == selectedId,
-                      selectedTileColor: AppColors.accent.withOpacity(0.10),
-                      leading: ChatIcon(chat.icon, size: 22),
-                      title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: chat.pinned
-                          ? const Icon(Icons.push_pin, size: 14, color: AppColors.accent)
-                          : null,
-                      onTap: () => onSelect(chat),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
+      );
+}
+
+class _MentionToken {
+  final int start;
+  final int end;
+  final String query;
+
+  const _MentionToken({
+    required this.start,
+    required this.end,
+    required this.query,
+  });
 }

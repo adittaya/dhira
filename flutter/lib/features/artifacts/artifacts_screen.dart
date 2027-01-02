@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/app_scope.dart';
@@ -118,6 +121,7 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
   List<ArtifactVersion> _versions = <ArtifactVersion>[];
   List<ArtifactComment> _comments = <ArtifactComment>[];
   bool _loading = true;
+  bool _downloading = false;
   String? _error;
 
   @override
@@ -174,6 +178,22 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
     }
   }
 
+  Future<void> _downloadArtifact() async {
+    final artifact = _artifact;
+    if (artifact == null) return;
+    setState(() => _downloading = true);
+    try {
+      final apiBase = Uri.base.origin;
+      final url = '$apiBase/api/v1/artifacts/${artifact.id}/export';
+      if (mounted) launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (mounted) showAppSnackBar(context, 'Downloading ${artifact.title}…');
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Could not download: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
   Future<void> _setCommentStatus(ArtifactComment comment, String status) async {
     try {
       await context.app.api.patch(
@@ -219,6 +239,51 @@ class _ArtifactDetailScreenState extends State<ArtifactDetailScreen> {
             StatusChip(label: artifact.kind),
             StatusChip(label: artifact.format),
             StatusChip(label: 'v${artifact.currentVersion}'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const SizedBox(width: 8),
+            Expanded(
+              child: Tooltip(
+                message: 'Download ${artifact.title}',
+                child: InkWell(
+                  onTap: _downloading ? null : _downloadArtifact,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.accent.withOpacity(0.5)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_downloading)
+                          const SizedBox(
+                            width: 18, height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
+                          )
+                        else
+                          const Icon(Icons.download, color: AppColors.accent, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          _downloading ? 'Downloading…' : 'Download',
+                          style: const TextStyle(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
           ],
         ),
         const SizedBox(height: 12),

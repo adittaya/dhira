@@ -12,6 +12,9 @@ class RunActivityEntry {
     this.detail = '',
     this.kind = '',
     this.at,
+    this.durationMs,
+    this.error,
+    this.onRetry,
   });
 
   final String id;
@@ -20,6 +23,9 @@ class RunActivityEntry {
   final String detail;
   final String kind;
   final DateTime? at;
+  final int? durationMs;
+  final String? error;
+  final VoidCallback? onRetry;
 
   RunActivityEntry copyWith({
     String? label,
@@ -27,6 +33,9 @@ class RunActivityEntry {
     String? detail,
     String? kind,
     DateTime? at,
+    int? durationMs,
+    String? error,
+    VoidCallback? onRetry,
   }) => RunActivityEntry(
         id: id,
         label: label ?? this.label,
@@ -34,7 +43,18 @@ class RunActivityEntry {
         detail: detail ?? this.detail,
         kind: kind ?? this.kind,
         at: at ?? this.at,
+        durationMs: durationMs ?? this.durationMs,
+        error: error ?? this.error,
+        onRetry: onRetry ?? this.onRetry,
       );
+}
+
+String _durationText(int? ms) {
+  if (ms == null) return '';
+  final seconds = (ms / 1000).round();
+  if (seconds < 60) return '${seconds}s';
+  final minutes = (seconds / 60).round();
+  return '${minutes}m ${seconds % 60}s';
 }
 
 class RunActivityTimeline extends StatefulWidget {
@@ -56,7 +76,7 @@ class RunActivityTimeline extends StatefulWidget {
 class _RunActivityTimelineState extends State<RunActivityTimeline> {
   bool _expanded = false;
 
-  IconData _icon(RunActivityStatus status) => switch (status) {
+  static IconData _iconData(RunActivityStatus status) => switch (status) {
         RunActivityStatus.running => Icons.radio_button_checked,
         RunActivityStatus.completed => Icons.check_circle,
         RunActivityStatus.failed => Icons.error,
@@ -65,7 +85,9 @@ class _RunActivityTimelineState extends State<RunActivityTimeline> {
         RunActivityStatus.pending => Icons.radio_button_unchecked,
       };
 
-  Color _color(RunActivityStatus status, ColorScheme scheme) => switch (status) {
+  IconData _icon(RunActivityStatus status) => _iconData(status);
+
+  static Color _colorData(RunActivityStatus status, ColorScheme scheme) => switch (status) {
         RunActivityStatus.running => AppColors.accent,
         RunActivityStatus.completed => AppColors.success,
         RunActivityStatus.failed => AppColors.danger,
@@ -74,7 +96,9 @@ class _RunActivityTimelineState extends State<RunActivityTimeline> {
         RunActivityStatus.pending => scheme.onSurfaceVariant,
       };
 
-  String _statusLabel(RunActivityStatus status) => switch (status) {
+  Color _color(RunActivityStatus status, ColorScheme scheme) => _colorData(status, scheme);
+
+  static String _statusLabelData(RunActivityStatus status) => switch (status) {
         RunActivityStatus.running => 'Running',
         RunActivityStatus.completed => 'Done',
         RunActivityStatus.failed => 'Failed',
@@ -82,6 +106,8 @@ class _RunActivityTimelineState extends State<RunActivityTimeline> {
         RunActivityStatus.cancelled => 'Cancelled',
         RunActivityStatus.pending => 'Pending',
       };
+
+  String _statusLabel(RunActivityStatus status) => _statusLabelData(status);
 
   @override
   Widget build(BuildContext context) {
@@ -176,47 +202,10 @@ class _RunActivityTimelineState extends State<RunActivityTimeline> {
                       itemBuilder: (context, index) {
                         final entry = entries[index];
                         final color = _color(entry.status, scheme);
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: Icon(_icon(entry.status), size: 14, color: color),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          entry.label,
-                                          style: TextStyle(fontSize: 12, color: scheme.onSurface, height: 1.25),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _statusLabel(entry.status),
-                                        style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600),
-                                      ),
-                                    ],
-                                  ),
-                                  if (entry.detail.trim().isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        entry.detail,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.3),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
+                        return _ActivityEntryRow(
+                          entry: entry,
+                          color: color,
+                          scheme: scheme,
                         );
                       },
                     ),
@@ -225,6 +214,159 @@ class _RunActivityTimelineState extends State<RunActivityTimeline> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Single activity entry row rendered inside the expanded timeline.
+class _ActivityEntryRow extends StatelessWidget {
+  const _ActivityEntryRow({
+    required this.entry,
+    required this.color,
+    required this.scheme,
+  });
+
+  final RunActivityEntry entry;
+  final Color color;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final isFailed = entry.status == RunActivityStatus.failed;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(_RunActivityTimelineState._iconData(entry.status), size: 14, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  entry.label,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurface,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                if (entry.kind.trim().isNotEmpty)
+                                  Container(
+                                    margin: const EdgeInsets.only(left: 6),
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      entry.kind,
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: color,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                if (entry.durationMs != null)
+                                  Container(
+                                    margin: const EdgeInsets.only(left: 6),
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      _durationText(entry.durationMs!),
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: scheme.onSurfaceVariant,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _RunActivityTimelineState._statusLabelData(entry.status),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: color,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (entry.detail.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  entry.detail,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: scheme.onSurfaceVariant,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                            if (entry.error != null && entry.error!.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  entry.error!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.danger,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (isFailed && entry.onRetry != null) ...[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: 'Retry',
+                          child: InkWell(
+                            onTap: entry.onRetry,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: AppColors.danger.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.refresh, color: AppColors.danger, size: 16),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

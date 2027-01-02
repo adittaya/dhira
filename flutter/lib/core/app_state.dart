@@ -29,6 +29,13 @@ class AppState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
 
   List<ActivatedModel> activatedModels = <ActivatedModel>[];
+
+  // Management collections
+  List<Map<String, dynamic>> agents = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> connectors = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> knowledgeSources = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> automations = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> secrets = <Map<String, dynamic>>[];
   String? defaultProvider;
   String? defaultModel;
   String? selectedProvider;
@@ -269,6 +276,65 @@ class AppState extends ChangeNotifier {
     pendingAgentId = null;
     pendingPrompt = null;
     pendingChatId = null;
+    notifyListeners();
+  }
+
+  /// Load management collections for the current workspace.
+  Future<void> loadManagementCollections() async {
+    final ws = workspace;
+    if (ws == null) return;
+    final wid = ws.id;
+
+    try {
+      final agents = await api.get(
+        '/api/v1/agents',
+        query: {'workspace_id': wid},
+      ) as List<dynamic>;
+      this.agents = agents.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      this.agents = <Map<String, dynamic>>[];
+    }
+
+    try {
+      final connectors = await api.get(
+        '/api/v1/connectors',
+        query: {'workspace_id': wid},
+      ) as List<dynamic>;
+      this.connectors = connectors.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      this.connectors = <Map<String, dynamic>>[];
+    }
+
+    try {
+      final sources = await api.get(
+        '/api/v1/knowledge-sources',
+        query: {'workspace_id': wid},
+      ) as List<dynamic>;
+      this.knowledgeSources = sources.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      this.knowledgeSources = <Map<String, dynamic>>[];
+    }
+
+    try {
+      final autos = await api.get(
+        '/api/v1/automations',
+        query: {'workspace_id': wid},
+      ) as List<dynamic>;
+      this.automations = autos.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      this.automations = <Map<String, dynamic>>[];
+    }
+
+    try {
+      final secrets = await api.get(
+        '/api/v1/secrets',
+        query: {'workspace_id': wid},
+      ) as List<dynamic>;
+      this.secrets = secrets.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      this.secrets = <Map<String, dynamic>>[];
+    }
+
     notifyListeners();
   }
 

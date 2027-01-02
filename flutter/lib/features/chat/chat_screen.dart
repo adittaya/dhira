@@ -698,6 +698,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _upsertActivity('run', 'Run cancelled', RunActivityStatus.cancelled, kind: 'run');
       _messages.removeWhere((m) => m.id == _streamingMessageId);
     });
+    _settleActivities(RunActivityStatus.cancelled);
     showAppSnackBar(context, 'Run stopped.');
   }
 
@@ -827,6 +828,36 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  void _settleActivities(RunActivityStatus status, {String? error}) {
+    if (!mounted) return;
+    if (!_activityEntries.any((entry) =>
+        entry.status == RunActivityStatus.running ||
+        entry.status == RunActivityStatus.waiting)) {
+      return;
+    }
+    setState(() {
+      for (var i = 0; i < _activityEntries.length; i++) {
+        final entry = _activityEntries[i];
+        if (entry.status != RunActivityStatus.running &&
+            entry.status != RunActivityStatus.waiting) {
+          continue;
+        }
+        final label = entry.kind == 'response' &&
+                status == RunActivityStatus.completed
+            ? 'Response ready'
+            : entry.label;
+        _activityEntries[i] = entry.copyWith(
+          label: label,
+          status: status,
+          error: status == RunActivityStatus.failed
+              ? (error ?? entry.error)
+              : entry.error,
+        );
+      }
+      _activityActive = false;
+    });
+  }
+
   void _recordActivityEvent(String? type, Map<String, dynamic> data) {
     String label() {
       final value = data['name'] ?? data['tool'] ?? data['label'] ?? data['title'] ?? data['task'] ?? data['component_type'];
@@ -841,14 +872,20 @@ class _ChatScreenState extends State<ChatScreen> {
         final status = data['status']?.toString() ?? '';
         if (status == 'queued') _upsertActivity('run', 'Request queued', RunActivityStatus.running, kind: 'run');
         if (status == 'running') _upsertActivity('run', 'Working on your request', RunActivityStatus.running, kind: 'run');
-        if (status == 'completed' || status == 'succeeded') _upsertActivity('run', 'Response ready', RunActivityStatus.completed, kind: 'run');
-        if (status == 'failed') _upsertActivity('run', 'Run failed', RunActivityStatus.failed, detail: error, kind: 'run', error: error);
-        if (status == 'cancelled') _upsertActivity('run', 'Run cancelled', RunActivityStatus.cancelled, kind: 'run');
+        if (status == 'completed' || status == 'succeeded') {
+          _upsertActivity('run', 'Response ready', RunActivityStatus.completed, kind: 'run');
+          _settleActivities(RunActivityStatus.completed);
+        }
+        if (status == 'failed') {
+          _upsertActivity('run', 'Run failed', RunActivityStatus.failed, detail: error, kind: 'run', error: error);
+          _settleActivities(RunActivityStatus.failed, error: error);
+        }
+        if (status == 'cancelled') {
+          _upsertActivity('run', 'Run cancelled', RunActivityStatus.cancelled, kind: 'run');
+          _settleActivities(RunActivityStatus.cancelled);
+        }
         if (status == 'awaiting_approval' || status == 'awaiting_ui') {
           _upsertActivity('run', 'Waiting for your input', RunActivityStatus.waiting, kind: 'ui');
-        }
-        if (status == 'completed' || status == 'succeeded' || status == 'failed' || status == 'cancelled') {
-          _activityActive = false;
         }
         return;
       case 'assistant.thinking':
@@ -1093,6 +1130,9 @@ class _ChatScreenState extends State<ChatScreen> {
           isError: true,
         );
       }
+      if (posted) {
+        _settleActivities(RunActivityStatus.failed);
+      }
       if (posted && activeChat != null) {
         try {
           await _reloadMessages(activeChat.id);
@@ -1115,6 +1155,9 @@ class _ChatScreenState extends State<ChatScreen> {
           isError: true,
         );
       }
+      if (posted) {
+        _settleActivities(RunActivityStatus.failed);
+      }
       if (posted && activeChat != null) {
         try {
           await _reloadMessages(activeChat.id);
@@ -1133,6 +1176,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _approving = false;
           _messages.removeWhere((m) => m.id == _streamingMessageId);
         });
+        _settleActivities(RunActivityStatus.completed);
       }
       unawaited(_loadSuggestions());
     }
